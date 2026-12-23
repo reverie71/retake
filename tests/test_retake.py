@@ -327,6 +327,26 @@ class Checker(unittest.TestCase):
         p['steps'].append({'figure': {'type': 'plane', 'x': [-3, 3], 'y': [-3, 3], 'curves': ['y = 2x']}})
         self.assertTrue(run(p)[0].ok)
 
+    def test_instructions_and_empty_grids_need_a_drawing_too(self):
+        done = {'figure': {'type': 'plane', 'x': [-3, 3], 'y': [-3, 3], 'curves': ['y = 2x']}}
+        grid, table = {'type': 'plane', 'x': [-3, 3], 'y': [-3, 3]}, {'type': 'table', 'rows': [['', 'A'], ['$1$', '']]}
+        full = {'figure': {'type': 'table', 'rows': [['', 'A'], ['$1$', '$2$']]}}
+        for problem, own, key in (({'lead': 'Convert, and include a labeled sketch.'}, {}, done), ({'figure': grid}, {}, done), ({}, {'figure': grid}, done), ({}, {'figure': table}, full)):
+            for steps, ok in (([], False), ([{'figure': grid}], False), ([key], True)):
+                p = dict(copy.deepcopy(GOOD['linear']), **own)
+                p['steps'] += steps
+                with self.subTest(problem=problem, own=own, steps=steps):
+                    self.assertEqual(C.check_test({'title': 'x', 'problems': [dict(problem, parts=[p])]}).ok, ok)
+        for ask in ('You draw 2 cards from a deck.', 'Two red marbles are drawn.', 'You draw a red marble.', 'The plot shows a line.', 'The dot plot shows 5 scores.'):
+            self.assertFalse(C.DRAW.search(ask), ask)
+        for ask in ('Draw the graph.', 'Plot and label each point.', 'Draw a normal curve.', 'Sketch it.'):
+            self.assertTrue(C.DRAW.search(ask), ask)
+        self.assertFalse(C.blank(full['figure']) or C.blank(done['figure']))
+        both = dict(copy.deepcopy(GOOD['linear']), figure={'type': 'row', 'figures': [table, grid]})       # a table and a grid side by side need one of each
+        self.assertTrue(C.blank(both['figure']))
+        for steps, left in (([], ['drawing', 'table']), ([done], ['table']), ([full], ['drawing']), ([full, done], [])):
+            self.assertEqual(C.unfinished('', both['figure'], [dict(both, steps=both['steps'] + steps)]), left)
+
     def test_no_check_is_never_called_checked(self):
         _, p = run(part('Sketch $y = x^{2}$.', 'A parabola', {'type': 'none', 'why': 'asks for a sketch'}))
         self.assertEqual(p.level, C.NOT_CHECKED)
@@ -481,6 +501,16 @@ class Commands(unittest.TestCase):
                     else:
                         self.assertEqual(page, 0, 'stuck on a whole page')
                 self.assertEqual([id(x) for x in drawn], [id(x) for x in pieces])
+
+    @unittest.skipUnless(reportlab, 'needs reportlab')
+    def test_a_first_part_may_use_both_columns(self):
+        """A section starts on the page when its first part fits there in two columns, so no big gap is left."""
+        import build
+        from reportlab.platypus import Spacer
+        pieces = [([Spacer(1, h)], new) for h, new in ((220, True), (180, False), (300, True))]
+        out = build.Columns([Spacer(1, 50)], pieces, 2).split(492, 340)
+        self.assertEqual(out[0].stops, [1, 2])
+        self.assertEqual(build.Columns([Spacer(1, 50)], pieces, 2).split(492, 200), [])
 
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_no_pdfs_from_a_wrong_key(self):

@@ -206,7 +206,7 @@ class Columns(Flowable):
             ends.append(end)
             at = end
         first = next((k for k in range(1, len(tall)) if self.pieces[k][1]), len(tall))      # where the second part starts
-        if height < PAGE and (self.pieces[0][1] and ends[0] < min(first, 2) or not ends[0]):
+        if height < PAGE and (self.pieces[0][1] and ends[-1] < min(first, 2) or not ends[0]):
             return []                                               # start on the next page
         if not ends[0]:                                             # too tall even for a page of its own
             if self.head:
@@ -325,7 +325,7 @@ def key_part(name, part, degrees, width):
 
     fits = []
     top = [text(part['ask'], 'body')]
-    if part.get('figure'):
+    if part.get('figure') and (not C.blank(part['figure']) or C.unfinished('', part['figure'], [part])):      # no empty grid when the finished one follows
         top += [Spacer(1, 4), figure(part['figure'])]
     pieces, n = [[beside(T(name, 'label'), top, gap=5, width=width)]], 0
     for st in part['steps']:
@@ -380,7 +380,7 @@ def key_story(test, degrees, report):
             if text:
                 head += [T(text, look), Spacer(1, 3)]
         head.append(Spacer(1, 5))
-        if p.get('figure'):
+        if p.get('figure') and (not C.blank(p['figure']) or C.unfinished('', p['figure'], p['parts'])):
             head += [figures.make(p['figure'], degrees), Spacer(1, 8)]
         groups = []                                                 # parts that fit in a column share two columns, and a wide one gets the page
         for k, part in enumerate(p['parts']):

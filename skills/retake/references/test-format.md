@@ -145,4 +145,5 @@ Graphs are drawn from the same equations that get checked.
 - An arrow can also have `color`, `dashed`, and `"side": "right"` to move its label to the other side.
 - A curve can be `{"of": "y = 2x", "color": "green"}`. Colors: red, blue, green, orange, gray, black. A polar curve can have `"turns": 2`.
 - `row`: also `per_line` (default 4).
+- An empty grid is a `plane` or `polar` with nothing on it, and an empty table has `""` in the cells to fill in. A step in the key has to show it finished.
 - In the key, a figure up to about 200 points wide fits in a column, and one up to 280 is made a bit smaller. A wider one takes the whole page.

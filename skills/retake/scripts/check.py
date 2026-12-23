@@ -58,6 +58,39 @@ KEYS = {
 }
 
 
+THINGS = 'cards?|marbles?|balls?|names?|tickets?|chips?|tiles?|socks?|coins?|numbers?|samples?'
+DRAW = re.compile(rf'\b(sketch|draw(?!( [\w-]+){{0,3}} ({THINGS})\b)|(?<!the )(?<!this )(?<!dot )(?<!box )(?<!scatter )plot)\b', re.I)     # not "draw 2 cards" or "the plot shows"
+FRAME = {'type', 'title', 'x', 'y', 'cell', 'size', 'grid', 'axes', 'numbers', 'names', 'complex', 'rings', 'unit', 'labels'}
+
+
+def each(f):
+    """The figures in a figure: a row has several."""
+    return [] if not f else [x for y in f['figures'] for x in each(y)] if f['type'] == 'row' else [f]
+
+
+def empty(f):
+    """Is this one figure an empty grid, or a table with cells to fill in?"""
+    if f['type'] == 'table':
+        return any(not str(x).strip() for i, row in enumerate(f['rows']) for j, x in enumerate(row) if i or j)
+    return f['type'] in ('plane', 'polar') and not set(f) - FRAME
+
+
+def kind(f):
+    return 'table' if f['type'] == 'table' else 'drawing'
+
+
+def blank(f):
+    """Is there nothing here but empty grids and tables to fill in?"""
+    return bool(f) and all(empty(x) for x in each(f))
+
+
+def unfinished(words, figure, parts):
+    """What a problem asks the student to draw or fill in, and no step of these parts shows finished."""
+    done = {kind(x) for part in parts for s in part['steps'] for x in each(s.get('figure')) if not empty(x)}
+    out = {kind(x) for x in each(figure) if empty(x)} - done
+    return sorted(out or ({'drawing'} if DRAW.search(words or '') and not done else ()))
+
+
 class BadTest(Exception):
     """The test file itself is not written the right way."""
 
@@ -1547,14 +1580,16 @@ def check_test(test, avoid=()):
     parts_for = {(m['id'], key): [] for m in test.get('misses', []) for key in ('aims', 'contrast')}
     asked = {}
     for n, problem in enumerate(test['problems'], 1):
+        for what in unfinished(problem.get('lead'), problem.get('figure'), problem['parts']):
+            report.wrong.append(f'problem {n} asks for a {what}, but no step in the key shows it finished: add a "figure" to a step')
         for k, part in enumerate(problem['parts']):
             name = label(n, k, len(problem['parts']))
             report.parts.append(PartCheck(name, part, problem, degrees).run())
             for key in ('aims', 'contrast'):
                 for a in as_list(part.get(key)):
                     parts_for[a, key].append(name)
-            if re.search(r'\b(sketch|draw|plot)\b', part['ask'], re.I) and not any(s.get('figure') for s in part['steps']):
-                report.wrong.append(f'{name} asks for a drawing, but no step in the key shows it: add a "figure" to a step')
+            for what in unfinished(part['ask'], part.get('figure'), [part]):
+                report.wrong.append(f'{name} asks for a {what}, but no step in the key shows it finished: add a "figure" to a step')
             for s in spans(part['ask']) + spans(problem.get('lead')):
                 try:
                     asked.setdefault(plain(s), name)
