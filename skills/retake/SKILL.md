@@ -57,24 +57,28 @@ Rules:
 - Stay on the topics of the graded work and the topic list.
 - Match the level. A student who lost only a few points gets fewer routine parts and more hard ones. A student who lost many starts easier.
 - Don't make every part "compute this". In a full test, at least 3 parts mix two topics, work backward from an answer, use a real situation, or ask what went wrong in someone's work.
-- The test shows only the title and the problems, and a `subtitle` for rules like "No calculator". Hints, mistakes and topic names go in the key, and the title doesn't name the mistake. Don't bold the word that decides the method, like "sample".
+- The test shows only the title, a line for the name and score, and the problems with their points, and a `subtitle` for rules like "No calculator". Hints, mistakes and topic names go in the key, and the title doesn't name the mistake. Don't bold the word that decides the method, like "sample".
 - Say how to round, or what form to use, once for the whole test in the `subtitle` when you can. When an answer uses a rounded number from an earlier step, say which number to round and to round nothing else until the end.
 - When there are two good ways to do a problem, say the other one in a step `note`, with its answer.
 - An answer says everything a teacher wants: "maximum 67, at $x = -5$", with units.
+- Give every part `points`: 1 for one quick step, 2 for a normal part, 3 or 4 for a long one or one with two answers. The script adds them up.
 - Put short parts side by side with `columns` 2 or 3. Don't leave one problem alone on the last page.
 - Solve each problem yourself before writing the key. Pick numbers that work out cleanly unless the class uses a calculator.
 - Every `watch` names the exact wrong answer this mistake leads to.
 - Give every part the strongest check that fits. Use `none` only when no check type can do it.
 
-The key has to teach, not only show the answer:
-- Every step has `work` and a short `why`. A student who missed the problem should be able to follow it alone.
-- Never skip the line where the mistake happens. Write the formula, then the same line with the numbers in it, then the result.
-- The `note` for a mistake has three things: the name of the rule the way a class says it ("the chain rule"), the rule, and one line on why it is true. A tiny case with small numbers explains best: "$(x^{2})^{3}$ is $x^{6}$, and its derivative is $6x^{5}$. Without the $2x$ you get only $3x^{4}$."
+The key has to teach, and still be short enough to read. It may be 2 pages longer than the test, no more:
+- Use 2 to 4 steps in a part, 5 in the longest ones. Put routine algebra together in one step, as a list of lines: get 0 on one side, factor, and read off the solutions.
+- Every step has `work` and a `why` of one line, about 12 words. Say what was done and what is easy to miss, not what the student can see.
+- Never skip the line where the mistake happens. It gets its own step: the formula with the numbers in it, then the result.
+- `watch` is one sentence. Leave it out when the `note` or a step already says it.
+- The key has two columns. A line of work up to about 40 characters fits in one. Break a longer one into a list of lines that start with `=`.
+- The `note` for a mistake has three things, in 2 or 3 sentences: the name of the rule the way a class says it ("the chain rule"), the rule, and why it is true. A tiny case with small numbers explains best: "$(x^{2})^{3}$ is $x^{6}$, and its derivative is $6x^{5}$. Without the $2x$ you get only $3x^{4}$."
 - No number comes from nowhere. For $C(6, 2) = 15$, say what is being counted and where the 6 and the 5 come from.
 - Use the words the class uses, like "critical point" and "limits of integration". Say what they mean the first time.
 - When a calculator is allowed, show what to type as well as the work by hand.
-- Explain a rule in full the first time. After that, keep the reason short and say what is new in this part.
-- Show the student how to catch the mistake, at least once per mistake, in a step `note` that starts with "Check it yourself:". Put the answer back in, take the derivative of the integral, or ask if it should be more than half.
+- Explain a rule once, in the `note`. In the steps, say only what is new in this part.
+- Show the student how to catch the mistake, once per mistake, in a step `note` that starts with "Check it yourself:". Put the answer back in, take the derivative of the integral, or ask if it should be more than half.
 - If a part asks for a sketch, or a picture explains the step, give a step a `figure` with the finished drawing. Put it before the numbers when a student should draw it first, like a shaded normal curve.
 
 ## 4. Check it
@@ -105,11 +109,12 @@ If it says reportlab is missing, use the first of these that works, with the sam
 
 ## 6. Look at every page
 
-The script says which parts are on which page of the test. If a page is mostly empty, change `room` and build again before you look.
+The script says which parts are on which page of the test. If a page is mostly empty, change `room` and build again before you look. If it says the key is too long, shorten the steps and build again: cut words, not the step where the mistake happens.
 
 Open both PDFs with the Read tool and look at each page:
 - Is there enough room to work under each part?
 - Do figures show what the problem says, with labels that don't cover anything?
+- Are the name line, the points and the total there?
 - Does any line look cramped, cut off or different from what you meant?
 - Does the test give away an answer, or which mistake a part is about?
 - Read the steps of the 3 hardest parts as the student. Does any line appear from nowhere?

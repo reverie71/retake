@@ -419,7 +419,7 @@ class Commands(unittest.TestCase):
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_it_says_which_page_each_part_is_on(self):
         self.assertIn('2 has 4a, 4b and 4c', self.call('build.py', EXAMPLE)[0].stdout)
-        parts = [dict(copy.deepcopy(GOOD['linear']), room=300), dict(copy.deepcopy(GOOD['log']), room=300), copy.deepcopy(GOOD['flip'])]
+        parts = [dict(copy.deepcopy(GOOD['linear']), room=290), dict(copy.deepcopy(GOOD['log']), room=270), copy.deepcopy(GOOD['flip'])]
         said = self.call('build.py', {'title': 'x', 'problems': [{'note': ['Do the same to both sides.', '"Both" means both.'], 'parts': parts}]})[0].stdout
         self.assertIn('Page 2 is mostly empty', said)
         self.assertIn('Problem 1 is on pages 1 and 2', said)
@@ -434,6 +434,53 @@ class Commands(unittest.TestCase):
             plane = {'type': 'plane', 'x': [-3, 3], 'y': [-3, 3], 'curves': ['y = 2x'], 'points': [{'at': [1, 2], 'label': '-2', 'side': side}]}
             done, _ = self.call('build.py', {'title': 'x', 'problems': [{'parts': [dict(copy.deepcopy(GOOD['linear']), figure=plane)]}]})
             self.assertEqual(done.returncode == 0, good, done.stdout + done.stderr)
+
+    def test_points(self):
+        test = {'title': 'x', 'problems': [{'parts': [dict(copy.deepcopy(GOOD['linear']), points=3), copy.deepcopy(GOOD['log'])]}]}
+        C.validate(test)
+        self.assertEqual((C.total(test), [C.worth(p) for p in test['problems'][0]['parts']]), (5, ['3 pts', '2 pts']))
+        for bad in (0, -1, 2.5, '3', True, None):
+            test['problems'][0]['parts'][0]['points'] = bad
+            with self.subTest(bad), self.assertRaises(C.BadTest):
+                C.validate(test)
+
+    @unittest.skipUnless(reportlab, 'needs reportlab')
+    def test_points_stay_on_one_line(self):
+        import build
+        text = build.T('Find the maximum. (4\xa0pts)', 'body')
+        text.wrap(text.natural_width() - 5, 0)
+        self.assertEqual([''.join(r for t in line for r, _ in t['runs']) for line, _, _ in text.lines], ['Find the maximum.', '(4 pts)'])
+
+    @unittest.skipUnless(reportlab, 'needs reportlab')
+    def test_the_key_stays_short(self):
+        said = self.call('build.py', EXAMPLE)[0].stdout
+        self.assertIn('Answer Key.pdf (4 pages)', said)
+        self.assertNotIn('is enough for this test', said)
+        long = copy.deepcopy(GOOD['linear'])
+        long['steps'] = long['steps'] * 150
+        self.assertIn('is enough for this test', self.call('build.py', {'title': 'x', 'problems': [{'parts': [long]}]})[0].stdout)
+
+    @unittest.skipUnless(reportlab, 'needs reportlab')
+    def test_columns_lose_nothing(self):
+        """Every piece of the key is drawn once and in order, and nothing goes past the bottom of its page."""
+        import build
+        from reportlab.platypus import Spacer
+        for cols in (1, 2):
+            for heights in ([30] * 90, [200, 20, 340, 60, 15] * 9, [670, 30, 670], [400, 400, 400, 400], [40]):
+                pieces, left, drawn = [([Spacer(1, h)], k % 4 == 0) for k, h in enumerate(heights)], None, []
+                left = build.Columns([Spacer(1, 50)], pieces, cols)
+                for page in range(60):
+                    if left.wrap(492, 692 if page else 300)[1] <= (692 if page else 300):
+                        drawn += left.pieces
+                        break
+                    out = left.split(492, 692 if page else 300)
+                    if out:
+                        self.assertLessEqual(out[0].wrap(492, 692)[1], 692 if page else 300)
+                        drawn += out[0].pieces
+                        left = out[1]
+                    else:
+                        self.assertEqual(page, 0, 'stuck on a whole page')
+                self.assertEqual([id(x) for x in drawn], [id(x) for x in pieces])
 
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_no_pdfs_from_a_wrong_key(self):

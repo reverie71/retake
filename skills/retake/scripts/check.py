@@ -53,7 +53,7 @@ KEYS = {
     'test': {'title', 'angles', 'misses', 'avoid', 'problems', 'subtitle'},
     'miss': {'id', 'what', 'source', 'original', 'wrote', 'right', 'check'},
     'problem': {'title', 'lead', 'note', 'columns', 'figure', 'parts'},
-    'part': {'ask', 'room', 'figure', 'aims', 'contrast', 'answer', 'steps', 'watch', 'check', 'let'},
+    'part': {'ask', 'room', 'figure', 'points', 'aims', 'contrast', 'answer', 'steps', 'watch', 'check', 'let'},
     'step': {'work', 'why', 'heading', 'note', 'figure', 'text', 'only'},
 }
 
@@ -128,6 +128,19 @@ def figures_of(*holders):
 
 
 # ---------------------------------------------------------------- the result
+def points(part):
+    return part.get('points', 2)
+
+
+def worth(part):
+    """1 pt, 3 pts"""
+    return f'{points(part)} pt{"s" * (points(part) != 1)}'
+
+
+def total(test):
+    return sum(points(part) for p in test['problems'] for part in p['parts'])
+
+
 class Part:
     """What the check found for one part."""
 
@@ -229,6 +242,8 @@ def validate(test):
                 if not part.get(need):
                     raise BadTest(f'{name} has no "{need}"' + (': use {"type": "none", "why": "..."} if it can\'t be checked'
                                                                if need == 'check' else ''))
+            if type(points(part)) is not int or not 1 <= points(part) <= 100:
+                raise BadTest(f'{name}: "points" is a whole number, 1 or more')
             for s in part['steps']:
                 known(s, 'step', f'{name}, a step')
             known_check(part['check'], name)

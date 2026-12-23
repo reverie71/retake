@@ -4,7 +4,7 @@ Practice tests aimed at the math you actually get wrong, with an answer key that
 
 ![A missed quiz problem, a new problem like it, and the checked answer key](examples/picture.png)
 
-Retake is a skill for [Claude Code](https://claude.com/claude-code). Tell it what you keep getting wrong, or give it your graded quizzes. It makes two PDFs: a new practice test, and a key with every step worked out. The key starts with what you wrote on the quiz, the right answer, and which new problems practice it.
+Retake is a skill for [Claude Code](https://claude.com/claude-code). Tell it what you keep getting wrong, or give it your graded quizzes. It makes two PDFs: a new practice test with points, and a short key. The first page of the key has all the answers, to mark your test with, and what you missed on the quiz. After that, every problem is worked out.
 
 ## Try it
 
@@ -35,7 +35,7 @@ You need Python 3.9 or newer. The PDFs also need `reportlab`, and Claude will as
 |---|---|
 | [The graded quiz](examples/graded-quiz.png) | Made up, with four kinds of mistakes |
 | [The practice test](<examples/Quiz 3 Practice.pdf>) | 12 new problems aimed at those mistakes |
-| [The answer key](<examples/Quiz 3 Practice - Answer Key.pdf>) | Every step, why it works, and what to watch out for |
+| [The answer key](<examples/Quiz 3 Practice - Answer Key.pdf>) | 4 pages: quick answers first, then every step and why it works |
 
 ## Why check the key?
 

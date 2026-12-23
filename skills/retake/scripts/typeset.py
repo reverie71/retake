@@ -462,8 +462,8 @@ class Text(Flowable):
             else:
                 before = out[-1:] and not out[-1]['space']          # does a word or math stand right before this?
                 piece = re.sub(r'(^|[\s(\[])"' if not before else r'([\s(\[])"', r'\1“', piece).replace('"', '”')
-                for word in re.findall(r'\s+|\S+', piece):
-                    word = word.replace('¤', '$')
+                for word in re.findall(r'[^\S\xa0]+|[\S\xa0]+', piece):       # a line never breaks at \xa0
+                    word = word.replace('¤', '$').replace('\xa0', ' ')
                     font = look.fontName
                     if bold and not font.endswith('Bold'):
                         font += '-Bold'

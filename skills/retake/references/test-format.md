@@ -17,6 +17,7 @@
       "parts": [
         {
           "ask": "$-2x^{2} - 6x + 56$",
+          "points": 2,
           "room": 90,
           "aims": "negative",
           "answer": "$-2(x + 7)(x - 4)$",
@@ -44,7 +45,7 @@
 | `problems` | The problems, in order |
 
 ## Miss
-The start of the key prints these, so the student can correct the graded work too. With no graded work, `id` and `what` are enough.
+The first page of the key prints these after the quick answers, so the student can correct the graded work too. With no graded work, `id` and `what` are enough.
 
 | Key | |
 |---|---|
@@ -70,6 +71,7 @@ The start of the key prints these, so the student can correct the graded work to
 | Key | |
 |---|---|
 | `ask` | The question |
+| `points` | What it is worth, a whole number (default 2). Printed after the question, and added up on the name line and in the key |
 | `room` | Blank space under it, in points (72 is an inch; default 60). A page holds about 680, with the questions |
 | `figure` | A figure for this part |
 | `aims` | The `id` of the miss it practices, or a list of them. The mistake gives a wrong answer here |
@@ -143,3 +145,4 @@ Graphs are drawn from the same equations that get checked.
 - An arrow can also have `color`, `dashed`, and `"side": "right"` to move its label to the other side.
 - A curve can be `{"of": "y = 2x", "color": "green"}`. Colors: red, blue, green, orange, gray, black. A polar curve can have `"turns": 2`.
 - `row`: also `per_line` (default 4).
+- In the key, a figure up to about 200 points wide fits in a column, and one up to 280 is made a bit smaller. A wider one takes the whole page.

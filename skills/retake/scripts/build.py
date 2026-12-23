@@ -17,11 +17,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from reportlab.platypus import Flowable, KeepTogether, PageBreak, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Flowable, KeepTogether, SimpleDocTemplate, Spacer, Table, TableStyle
 except ImportError:
     sys.exit('The PDFs need reportlab. Install it with:  python3 -m pip install reportlab  (or run this file with uv)')
 
 from reportlab.lib import colors
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 import check as C
 import figures
@@ -29,14 +30,15 @@ import typeset
 from mathread import MathError
 from typeset import BLUE, GRAY, GREEN, INK, LINE, RUST, Text, line_up, style
 
-WIDTH, INDENT = 492, 34
+WIDTH, INDENT, GUTTER = 492, 26, 26
+COLUMN = (WIDTH - GUTTER) / 2                                       # the key has two columns
 WHY = colors.HexColor('#434d58')                                    # the reasons do the teaching, so they are easy to read
 LOOK = {
     'title': style('Sans-Bold', 19, 24), 'subtitle': style('Sans', 9.5, 13, GRAY), 'body': style('Body', 11.2, 15.5),
-    'label': style('Sans-Bold', 9.8, 15.5, BLUE), 'number': style('Sans-Bold', 8.2, 15.5, GRAY), 'work': style('Body', 11.4, 16),
+    'label': style('Sans-Bold', 9.8, 15.5, BLUE), 'number': style('Sans-Bold', 8.2, 15.5, GRAY), 'work': style('Body', 11, 15.5),
     'rule': style('Body', 10.8, 14.5, BLUE), 'why': style('Sans', 8.8, 12.6, WHY), 'answer': style('Body-Bold', 11.4, 15.5, GREEN), 'watch': style('Sans', 8.8, 12.6, RUST),
     'heading': style('Sans-Bold', 8.6, 12, BLUE), 'mistake': style('Sans', 9.2, 13.4), 'foot': style('Sans', 8.8, 12.6, WHY),
-    'quick': style('Body', 10.4, 14),
+    'quick': style('Body', 10.4, 14), 'score': style('Sans', 8.4, 14, GRAY),
 }
 
 
@@ -44,11 +46,11 @@ def T(text, look, size=None):
     return Text(text, LOOK[look], size)
 
 
-def beside(left, right, first=INDENT, gap=0):
+def beside(left, right, gap=0, width=WIDTH, first=INDENT):
     top = right[0] if isinstance(right, list) else right
     if isinstance(left, Text) and isinstance(top, Text):
-        line_up([(left, first), (top, WIDTH - first)])
-    t = Table([[left, right]], colWidths=[first, WIDTH - first], hAlign='LEFT')
+        line_up([(left, first), (top, width - first)])
+    t = Table([[left, right]], colWidths=[first, width - first], hAlign='LEFT')
     t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0),
                            ('RIGHTPADDING', (0, 0), (-1, -1), 0), ('TOPPADDING', (0, 0), (-1, -1), 0),
                            ('BOTTOMPADDING', (0, 0), (-1, -1), gap)]))
@@ -80,6 +82,29 @@ class Heading(Flowable):
         c.line(0, 0, self.width, 0)
 
 
+class NameLine(Flowable):
+    """Name ______   Score ___ / 36"""
+
+    def __init__(self, total):
+        Flowable.__init__(self)
+        self.total, self.width, self.height = f'/ {total}', WIDTH, 24
+
+    def wrap(self, *_):
+        return self.width, self.height
+
+    def draw(self):
+        c, end = self.canv, WIDTH - stringWidth(self.total, 'Sans', 9.8)
+        c.setFillColor(INK)
+        c.setFont('Sans', 9.8)
+        c.drawString(0, 6, 'Name')
+        c.drawString(end - 78, 6, 'Score')
+        c.drawString(end, 6, self.total)
+        c.setStrokeColor(GRAY)
+        c.setLineWidth(.6)
+        c.line(34, 4, end - 100, 4)
+        c.line(end - 46, 4, end - 5, 4)
+
+
 class Mark(Flowable):
     """Nothing on the page. It notes which page a part landed on, and how far down."""
 
@@ -94,11 +119,9 @@ class Mark(Flowable):
         self.pages.append((self.canv.getPageNumber(), self.name, self.canv.absolutePosition(0, 0)[1]))
 
 
-# ---------------------------------------------------------------- the test: its title and the problems, nothing else
+# ---------------------------------------------------------------- the test: its title, a line for the name and score, and the problems
 def test_story(test, degrees, pages):
-    story = [T(test['title'], 'title'), Spacer(1, 8)]
-    if test.get('subtitle'):
-        story[1:1] = [T(test['subtitle'], 'subtitle')]
+    story = [T(test['title'], 'title')] + ([T(test['subtitle'], 'subtitle')] if test.get('subtitle') else []) + [Spacer(1, 4), NameLine(C.total(test)), Spacer(1, 12)]
     for n, p in enumerate(test['problems'], 1):
         parts, cols = p['parts'], max(1, int(p.get('columns', 1)))
         one = len(parts) == 1
@@ -112,7 +135,7 @@ def test_story(test, degrees, pages):
             name = '' if one else f'**({chr(97 + k)})** '
             if not head and k == 0:
                 name = f'**{n}.** ' + name
-            cell = [T(name + part['ask'], 'body')]
+            cell = [T(f'{name}{part["ask"]} (' + C.worth(part).replace(' ', '\xa0') + ')', 'body')]
             if part.get('figure'):
                 cell += [Spacer(1, 5), figures.make(part['figure'], degrees, WIDTH / cols - 10)]
             cells.append(cell + [Spacer(1, part.get('room', 60)), Mark(C.label(n, k, len(parts)), pages)])
@@ -136,38 +159,143 @@ def test_story(test, degrees, pages):
     return story
 
 
-PAGE, LOOSE = 680, 230                                              # the height of a page, and how much of it may stay empty to keep a part whole
+PAGE = 680                                                          # the height of a page
 
 
-class Block(Flowable):
-    """One part of the key. It stays whole when that leaves less than a third of the page empty. If not, it goes on after a step."""
+class Columns(Flowable):
+    """Pieces that fill one column after the other, under a head as wide as the page. A piece never breaks. (pieces: flowables, does a new part start here?)"""
 
-    def __init__(self, head, rows, tail):
+    def __init__(self, head, pieces, cols):
         Flowable.__init__(self)
-        self.head, self.rows, self.tail = head, rows, tail
+        self.head, self.pieces, self.cols, self.wide = head, pieces, cols, COLUMN if cols == 2 else WIDTH
+
+    @staticmethod
+    def high(items, width):
+        return sum(x.wrap(width, 5000)[1] for x in items)
+
+    def measure(self):
+        return self.high(self.head, WIDTH), [self.high(x, self.wide) for x, _ in self.pieces]
+
+    def halves(self, tall, room):
+        """Where the second column starts: as even as possible, and at a new part when that costs little."""
+        if self.cols == 1:
+            return len(tall), sum(tall)
+        options = [(max(sum(tall[:k]), sum(tall[k:])), k) for k in range(1, len(tall) + 1)]
+        best = min(options)
+        new = min((o for o in options if o[1] == len(tall) or self.pieces[o[1]][1]), default=best)
+        high, k = new if new[0] <= min(room, best[0] + 80) else best
+        return k, high
 
     def wrap(self, width, height):
-        self.width = width
-        return width, 0xffffff                                      # never fits by itself, so split decides
+        top, tall = self.measure()
+        self.k, high = self.halves(tall, height - top)
+        self.width, self.height = WIDTH, top + high
+        return self.width, self.height
 
     def split(self, width, height):
-        high = lambda items: sum(x.wrap(width, 5000)[1] for x in items)
-        whole, room = self.head + self.rows + self.tail, height - 1
-        if high(whole) <= room:
-            return whole
-        used, fit = high(self.head), 0
-        for row in self.rows:
-            used += row.wrap(width, 5000)[1]
-            fit += used <= room
-        fit = min(fit, len(self.rows) - 2)                          # at least two steps on each side of the break
-        if high(whole) <= PAGE and height < LOOSE or fit < 2 and height < PAGE:
-            return [PageBreak(), self]
-        fit = max(1, fit)
-        return self.head + self.rows[:fit] + [PageBreak(), Block([], self.rows[fit:], self.tail)]
+        top, tall = self.measure()
+        room, at, ends = height - top - 1, 0, []
+        for _ in range(self.cols):
+            end, used = at, 0
+            while end < len(tall) and used + tall[end] <= room:
+                used += tall[end]
+                end += 1
+            back = next((k for k in range(end, at, -1) if k == len(tall) or self.pieces[k][1]), at)
+            if back > at and sum(tall[back:end]) < 70:              # end the column with a whole part, if only a little room is lost
+                end = back
+            ends.append(end)
+            at = end
+        first = next((k for k in range(1, len(tall)) if self.pieces[k][1]), len(tall))      # where the second part starts
+        if height < PAGE and (self.pieces[0][1] and ends[0] < min(first, 2) or not ends[0]):
+            return []                                               # start on the next page
+        if not ends[0]:                                             # too tall even for a page of its own
+            if self.head:
+                return [Filled(self.head, [], self.cols, [0]), Columns([], self.pieces, self.cols)]
+            items, new = self.pieces[0]
+            return [Columns([], [([x], new and not k) for k, x in enumerate(items)] + self.pieces[1:], self.cols)] if items[1:] else []
+        return [Filled(self.head, self.pieces, self.cols, ends), Columns([], self.pieces[at:], self.cols)]
+
+    def ends(self):
+        return [self.k, len(self.pieces)][-self.cols:]
+
+    def draw(self):
+        y = self.height
+        for x in self.head:
+            y -= x.wrap(WIDTH, 5000)[1]
+            x.drawOn(self.canv, 0, y)
+        at = 0
+        for col, end in enumerate(self.ends()):
+            down = y
+            for items, _ in self.pieces[at:end]:
+                for x in items:
+                    down -= x.wrapOn(self.canv, self.wide, 5000)[1]
+                    x.drawOn(self.canv, col * (COLUMN + GUTTER), down)
+            at = end
+
+
+class Filled(Columns):
+    """The columns of one page, when the rest goes on to the next page."""
+
+    def __init__(self, head, pieces, cols, stops):
+        Columns.__init__(self, head, pieces[:stops[-1]], cols)
+        self.stops = stops
+
+    def wrap(self, width, height):
+        top, tall = self.measure()
+        starts = [0] + self.stops[:-1]
+        self.width, self.height = WIDTH, top + max(sum(tall[a:b]) for a, b in zip(starts, self.stops))
+        return self.width, self.height
+
+    def split(self, width, height):
+        return []
+
+    def ends(self):
+        return self.stops
+
+
+class Smaller(Flowable):
+    """A figure drawn a bit smaller, to fit in a column."""
+
+    def __init__(self, figure, width):
+        Flowable.__init__(self)
+        w, h = figure.wrap(WIDTH, 5000)[:2]
+        self.figure, self.by = figure, min(1, width / w)
+        self.width, self.height = w * self.by, h * self.by
+
+    def wrap(self, *_):
+        return self.width, self.height
+
+    def draw(self):
+        self.canv.scale(self.by, self.by)
+        self.figure.wrapOn(self.canv, WIDTH, 5000)
+        self.figure.drawOn(self.canv, 0, 0)
 
 
 # ---------------------------------------------------------------- the key: the reason sits right under each line of work
-def work(step):
+RELATION = re.compile(r' (?=[=≈] )')
+
+
+def broken(line, width):
+    """A chain like a = b = c that is too wide for its column goes on under itself, starting with the = sign."""
+    whole = T('$' + line + '$', 'work')
+    if whole.natural_width() <= width:
+        return [whole]
+    pieces = ['']
+    for x in RELATION.split(line):
+        if pieces[-1] and any(pieces[-1].count(a) != pieces[-1].count(b) for a, b in ('()', '{}', '⟨⟩', '[]')):
+            pieces[-1] += ' ' + x                                   # this = is inside brackets
+        else:
+            pieces.append(x)
+    out = pieces[1:2]
+    for x in pieces[2:]:
+        if T(f'${out[-1]} {x}$', 'work').natural_width() <= width:
+            out[-1] += ' ' + x
+        else:
+            out.append(x)
+    return [T(f'${x}$', 'work') for x in out]
+
+
+def work(step, width):
     out = []
     for line in C.as_list(step['work']):
         if line.startswith('~'):
@@ -175,58 +303,77 @@ def work(step):
         elif '$' in line.replace('\\$', ''):
             out.append(T(line, 'work'))
         else:
-            out.append(T('$' + line + '$', 'work'))
+            out += broken(line, width)
     return out
 
 
-def key_part(name, part, degrees, above):
-    """One part. above: the heading of the problem, which stays with its first part."""
-    ask = [T(part['ask'], 'body')]
+def key_part(name, part, degrees, width):
+    """One part, as pieces for a column. None when something in it is too wide for the column."""
+    room, texts = width - INDENT, []
+
+    def text(words, look):
+        texts.append(T(words, look))
+        return texts[-1]
+
+    def figure(f):
+        made = figures.make(f, degrees, room)
+        wide = made.wrap(room, 5000)[0]
+        if wide > room:
+            fits.append(room / wide > .72)
+            return Smaller(made, room)
+        return made
+
+    fits = []
+    top = [text(part['ask'], 'body')]
     if part.get('figure'):
-        ask += [Spacer(1, 4), figures.make(part['figure'], degrees, WIDTH - INDENT)]
-    head = [beside(T(name, 'label'), ask), Spacer(1, 5)]
-    rows, n = [], 0
+        top += [Spacer(1, 4), figure(part['figure'])]
+    pieces, n = [[beside(T(name, 'label'), top, gap=5, width=width)]], 0
     for st in part['steps']:
+        rows = []
         if st.get('heading'):
-            rows.append(beside('', T(st['heading'], 'heading'), gap=3))
+            rows.append(beside('', text(st['heading'], 'heading'), 3, width))
         if st.get('work'):
             n += 1
-            rows.append(beside(T(f'{n}.', 'number'), work(st) + ([T(st['why'], 'why')] if st.get('why') else []), gap=4))
+            lines = work(st, room)
+            texts += lines
+            rows.append(beside(T(f'{n}.', 'number'), lines + ([text(st['why'], 'why')] if st.get('why') else []), 4, width))
         if st.get('note'):
-            rows.append(beside('', T(st['note'], 'why'), gap=4))
+            rows.append(beside('', text(st['note'], 'why'), 4, width))
         if st.get('figure'):
-            cell = [figures.make(st['figure'], degrees, WIDTH - INDENT)]
-            rows.append(beside('', cell + ([Spacer(1, 2), T(st['text'], 'why')] if st.get('text') else []), gap=6))
-    tail = [Spacer(1, 1), beside('', T('Answer:  ' + part['answer'], 'answer'))]
+            cell = [figure(st['figure'])]
+            rows.append(beside('', cell + ([Spacer(1, 2), text(st['text'], 'why')] if st.get('text') else []), 6, width))
+        pieces.append(rows)
+    end = [beside('', text('Answer:  ' + part['answer'], 'answer'), 1, width)]
     if part.get('watch'):
-        tail += [Spacer(1, 2), beside('', T('**Watch out:** ' + part['watch'], 'watch'))]
-    return Block(above + head, rows, tail + [Spacer(1, 13)])
+        end.append(beside('', text('**Watch out:** ' + part['watch'], 'watch'), width=width))
+    pieces[0:2] = [pieces[0] + pieces[1]]                           # the question stays with its first step, and the answer with the last one
+    pieces[-1] += end + [Spacer(1, 11)]
+    if width < WIDTH and not (all(fits) and all(t['w'] <= room for x in texts for t in x.tokens)):
+        return None
+    return [(x, k == 0) for k, x in enumerate(pieces)]
 
 
 def quick_answers(test):
-    """Every answer on a few lines, to mark the test with."""
-    items = [(C.label(n, k, len(p['parts'])), part['answer']) for n, p in enumerate(test['problems'], 1) for k, part in enumerate(p['parts'])]
-    names, texts, first, gap = [T(name, 'label') for name, _ in items], [T(answer, 'quick') for _, answer in items], 27, 14
-    room = lambda k: WIDTH / k - first - gap
-    widest = max(t['w'] for x in texts for t in x.tokens)
-    cols = next((k for k in (3, 2) if widest < room(k) and sum(x.natural_width() > room(k) for x in texts) <= len(texts) / 3), 1)
-    tall = [max(14, x.wrap(room(cols), 5000)[1]) for x in texts]
-    columns, used = [[]], 0
-    for name, text, h in zip(names, texts, tall):                   # go on to the next column once this one has its share
-        if columns[-1] and len(columns) < cols and used + h / 2 > sum(tall) / cols * len(columns):
-            columns.append([])
-        used += h
-        line_up([(name, first), (text, room(cols))])
-        columns[-1].append([name, text])
-    plain = [('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-             ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 2)]
-    inner = [Table(rows, colWidths=[first, room(cols)], hAlign='LEFT', style=TableStyle(plain)) for rows in columns]
-    outer = Table([inner], colWidths=[WIDTH / cols] * len(inner), hAlign='LEFT', style=TableStyle(plain))
-    return [KeepTogether([Heading('✓', 'Quick answers'), Spacer(1, 6), outer])]
+    """Every answer on a few lines, with a blank for the points, to mark the test with."""
+    parts = [(C.label(n, k, len(p['parts'])), part) for n, p in enumerate(test['problems'], 1) for k, part in enumerate(p['parts'])]
+    names, texts = [T(name, 'label') for name, _ in parts], [T(part['answer'], 'quick') for _, part in parts]
+    points = [T(f'___ / {C.points(part)}', 'score') for _, part in parts]
+    score = 38
+    room = COLUMN - INDENT - score
+    cols = 2 if all(t['w'] <= room for x in texts for t in x.tokens) and sum(x.natural_width() > room for x in texts) <= len(texts) / 3 else 1
+    room += (2 - cols) * (WIDTH - COLUMN)
+    rows = []
+    for name, text, worth in zip(names, texts, points):
+        line_up([(name, INDENT), (worth, score), (text, room)])
+        row = Table([[name, worth, text]], colWidths=[INDENT, score, room], hAlign='LEFT')
+        row.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+                                 ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 2)]))
+        rows.append(([row], False))
+    return [Columns([Heading('✓', f'Quick answers ({C.total(test)} points)'), Spacer(1, 6)], rows, cols)]
 
 
 def key_story(test, degrees, report):
-    story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)] + about_misses(report) + quick_answers(test) + [Spacer(1, 16)]
+    story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)] + quick_answers(test) + [Spacer(1, 10)] + about_misses(report)
     for n, p in enumerate(test['problems'], 1):
         head = [Heading(n, p.get('title') or f'Problem {n}'), Spacer(1, 6)]
         for text, look in [(p.get('lead'), 'body')] + [(t, 'rule') for t in C.as_list(p.get('note'))]:
@@ -235,14 +382,22 @@ def key_story(test, degrees, report):
         head.append(Spacer(1, 5))
         if p.get('figure'):
             head += [figures.make(p['figure'], degrees), Spacer(1, 8)]
+        groups = []                                                 # parts that fit in a column share two columns, and a wide one gets the page
         for k, part in enumerate(p['parts']):
-            story.append(key_part(C.label(n, k, len(p['parts'])), part, degrees, [] if k else head))
-        story.append(Spacer(1, 6))
+            name = C.label(n, k, len(p['parts']))
+            pieces, cols = key_part(name, part, degrees, COLUMN), 2
+            if pieces is None:
+                pieces, cols = key_part(name, part, degrees, WIDTH), 1
+            if groups and groups[-1][0] == cols:
+                groups[-1][1].extend(pieces)
+            else:
+                groups.append((cols, pieces))
+        story += [Columns([] if i else head, pieces, cols) for i, (cols, pieces) in enumerate(groups)]
     return story + [T(line, 'foot') for line in not_checked(report)]
 
 
 def about_misses(report):
-    """The start of the key: each mistake with the right answer, and the parts that practice it."""
+    """Each mistake with the right answer, and the parts that practice it."""
     blocks = []
     for m in report.misses:
         out = [T(f'**{m["what"]}**', 'mistake')]
@@ -255,12 +410,13 @@ def about_misses(report):
             out.append(T(f'**Right answer:** {m["right"]}', 'foot'))
         where = C.practiced(m)
         out.append(T(f'Practiced in {where}' + '.' * (where[-1:] != '?'), 'foot'))
-        blocks.append(out + [Spacer(1, 9)])
+        blocks.append(out)
     if not blocks:
         return []
     graded = any(m['wrote'] or m['original'] for m in report.misses)
-    blocks[0] = [Heading('✓', 'What you missed, and where to practice it' if graded else 'What this test practices'), Spacer(1, 7)] + blocks[0]
-    return [KeepTogether(b) for b in blocks] + [Spacer(1, 6)]
+    head = [Heading('✓', 'What you missed, and where to practice it' if graded else 'What this test practices'), Spacer(1, 7)]
+    narrow = all(t['w'] <= COLUMN for b in blocks for x in b for t in x.tokens)
+    return [Columns(head, [(b + [Spacer(1, 9)], True) for b in blocks], 2 if narrow and blocks[1:] else 1), Spacer(1, 4)]
 
 
 def not_checked(report):
@@ -291,6 +447,11 @@ def write(path, title, story, draft):
                             title=title, author='Retake', invariant=1)
     doc.build(story, onFirstPage=page, onLaterPages=page)
     return doc.page
+
+
+def most_pages(test_pages):
+    """How long the key may be: the test, a page of quick answers and mistakes, and one more."""
+    return test_pages + 2
 
 
 def page_report(pages):
@@ -333,13 +494,17 @@ def main():
         pages = []
         files = [(out / f'{name}.pdf', test['title'], test_story(test, degrees, pages)),
                  (out / f'{name} - Answer Key.pdf', test['title'] + ': Answer Key', key_story(test, degrees, report))]
+        counts = []
         for path, title, story in files:
             count = write(path, title, story, not report.ok)
+            counts.append(count)
             print(f'{path} ({count} page{"s" * (count != 1)})')
     except (C.BadTest, MathError, OSError) as err:
         print(f'The PDFs could not be made: {err}')
         return 2
     print(page_report(pages))
+    if counts[1] > most_pages(counts[0]):
+        print(f'The key is {counts[1]} pages, and {most_pages(counts[0])} is enough for this test: put routine steps together, cut the reasons to one line, and say each rule only once')
     print(report.text().split('\n\n')[-1])
     if typeset.SHRUNK:
         print('Too wide, so it was made smaller (split it into two lines if it is hard to read): ' + ' | '.join(typeset.SHRUNK))
