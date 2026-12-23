@@ -9,6 +9,7 @@ How to write math:
     ⟨3, 4⟩ is a vector, ⟨5, 30°⟩ a vector given by length and direction
     (3, 4) is a point, (5, 30°) a point in polar coordinates, 3 + 4i a complex number
     f'(x)  y''  dy/dx  d/dx(x^{2})  ∫ 2x dx  ∫_{0}^{3} x^{2} dx  [x^{3}/3]_{0}^{3}  lim_{x→2} (x^{2} - 4)/(x - 2)
+    Σ(x - x̄)^{2} adds up over the data
     5!  C(5, 2)  P(X < 85)  P(A ∩ B)  P(Senior | Drives)  E(X)  x̄  p̂  z*  95%
 Nothing here runs code from the text: the text is parsed into a small tree, and only arithmetic is done on it.
 """
@@ -31,7 +32,7 @@ DIFFERENTIAL = re.compile(r'd[hlr-zAPQSVθ]')                         # dx, dy, 
 PROSE = {'or', 'and', 'if', 'the', 'for', 'not'}
 SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 NUMBER = re.compile(r'\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+')
-SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒→()[]{}⟨⟩|,^°√∛…?∞πθαβφμσλχρ△∠ξ∫!%\'') | set(SUPERSCRIPTS)
+SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒→()[]{}⟨⟩|,^°√∛…?∞πθαβφμσλχρ△∠ξ∫Σ!%\'') | set(SUPERSCRIPTS)
 _NAME = r"(?:not )?(?:[A-Z]'*|[A-Za-z][a-z]{2,}(?: [a-z]{3,})*)"
 EVENT = rf"P\({_NAME}(?:\s*(?:[∩∪|]|\band\b|\bor\b|\bgiven\b)\s*{_NAME})*\)|(?:E|SD|Var)\([A-Z]\)|[zt]\*(?=\s*(?:[=≈·),]|$))"   # P(A ∩ B), E(X) and z*: one name
 TOKEN = re.compile(EVENT + r"|[A-Za-z][\u0304\u0302]|[A-Za-z]'+|" + r'_\{|<=|>=|!=|->|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?|\.\d+|[A-Za-z]+|\S')
@@ -231,6 +232,10 @@ class Parser:
             return self.limit()
         if tok == '∫':
             return self.integral()
+        if tok == 'Σ':
+            if not self.starts_factor():
+                raise MathError('nothing comes after Σ')
+            return Expr('sum', self.block())
         if tok == 'd' and self.peek() in ('/', '^'):
             out = self.operator()
             if out:
@@ -384,6 +389,8 @@ def show(e):
         return '∫' + (f'_{{{show(a[1])}}}^{{{show(unwrap(a[2]))}}}' if a[1] else '') + f' {show(a[3])} d{a[0]}'
     if t == 'diff':
         return f'd/d{a[0]} {show(a[1])}'
+    if t == 'sum':
+        return f'Σ{show(a[0])}'
     if t == 'dn':
         return f'd^{{{a[0]}}}{a[1]}/d{a[2]}^{{{a[0]}}}'
     if t == 'join':
@@ -419,6 +426,8 @@ def letters(e):
         return letters(e.args[1]) | letters(e.args[2]) | letters(e.args[3]) - {e.args[0]}
     if e.tag == 'between':
         return letters(e.args[1]) | letters(e.args[2])
+    if e.tag == 'sum':
+        return letters(e.args[0]) - {'x', 'y'}
     if e.tag == 'dn':
         return {e.args[1]}
     if e.tag != 'atom':
@@ -519,10 +528,12 @@ class World:
         self.depends = {}                                           # letters that change with it: {'u': its tree, or a function of the world}
         self.base = {}                                              # where ∫ f(x) dx starts from, when it has no ends
         self.chance = None                                          # the distribution behind P(X < 5)
+        self.data = None                                            # what Σ adds up over: [{'x': 3.0}, {'x': 5.0}]
 
     def copy(self, **values):
         w = World(self.values, self.degrees, self.sequences, self.functions, self.kind)
         w.tolerance, w.free, w.depends, w.base, w.chance = self.tolerance, self.free, dict(self.depends), self.base, self.chance
+        w.data = self.data
         w.values.update(values)
         return w
 
@@ -841,6 +852,10 @@ def evaluate(e, w):
         return float(math.factorial(int(v)))
     if t == 'percent':
         return real(evaluate(a[0], w)) / 100
+    if t == 'sum':
+        if not w.data:
+            raise Unknown('the data that Σ adds up')
+        return math.fsum(real(evaluate(a[0], w.copy(**row))) for row in w.data)
     if t == 'prime':
         if w.free not in w.values:
             raise Unknown(show(e))

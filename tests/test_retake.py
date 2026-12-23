@@ -89,6 +89,33 @@ GOOD = {
                           'tan^{-1}(7/3) ≈ 66.80°', '~$θ ≈ 180° + 66.80° = 246.80°$, so $247°$'),
     'fixed point': part('A loan grows 1.5% a month and \\$250 is paid each month. What balance stays the same?', 'About $16666.67$',
                         {'type': 'value', 'compute': '250/0.015', 'round': 2}, 'b = 1.015b - 250', '0.015b = 250', 'b = 250/0.015 ≈ 16666.67'),
+    'ferris wheel': part('A ride lasts $24$ minutes. Your height is $h = 11 - 10 cos(30t)$ meters, where $30t$ is in degrees. When are you $16$ meters high?',
+                         '$t = 4$, $t = 8$, $t = 16$ and $t = 20$ minutes',
+                         {'type': 'solve', 'for': 't', 'given': 'h = 16', 'equation': 'h = 11 - 10 cos(30t)', 'interval': [0, 24]},
+                         {'work': '11 - 10 cos(30t) = 16', 'why': 'The ride goes from $t = 0$ to $t = 24$.'}, 'cos(30t) = -1/2',
+                         {'work': ['30t = 120', '30t = 240'], 'only': ['4', '8']}, {'work': ['30t = 480', '30t = 600'], 'only': ['16', '20']}),
+    'ball': part('A ball is $-5t^{2} + 15t + 20$ meters high after $t$ seconds. When does it hit the ground?', '$t = 4$ seconds',
+                 {'type': 'solve', 'for': 't', 'equation': '-5t^{2} + 15t + 20 = 0', 'interval': [0, 50], 'rejected': '-1'},
+                 '-5(t - 4)(t + 1) = 0', {'work': '~$t = 4$ or $t = -1$', 'why': '$t - 4 = 0$ gives $4$, and $t + 1 = 0$ gives $-1$.'},
+                 {'work': 't = 4', 'why': 'Time starts at $t = 0$.'}),
+    'whole number': part('A shop makes 200 deliveries, and the part that is late is $0.7881$. About how many are late?', 'About $158$ deliveries',
+                         {'type': 'value', 'compute': '200 · 0.7881', 'round': 0}, '200(0.7881) = 157.62 ≈ 158'),
+    'lone sign': part('Solve $x^{2} = 9$.', '$x = 3$ and $x = -3$', {'type': 'solve', 'equation': 'x^{2} = 9'}, {'work': 'x = ±3', 'why': 'A square root needs a $±$.'}),
+    'a or b': part('$P(A) = 0.35$, $P(B) = 0.45$ and $P(A ∩ B) = 0.15$. Find $P(A ∪ B)$.', '$0.65$',
+                   {'type': 'probability', 'given': ['P(A) = 0.35', 'P(B) = 0.45', 'P(A ∩ B) = 0.15'], 'find': 'P(A ∪ B)'},
+                   ['P(A ∪ B) = P(A) + P(B) - P(A ∩ B)', '= 0.35 + 0.45 - 0.15 = 0.65']),
+    'backward': part('$P(A) = 0.5$, $P(B) = 0.4$ and $P(A ∪ B) = 0.7$. Find $P(A ∩ B)$ and $P(A | B)$.', '$P(A ∩ B) = 0.2$ and $P(A | B) = 1/2$',
+                     {'type': 'probability', 'given': ['P(A) = 0.5', 'P(B) = 0.4', 'P(A ∪ B) = 0.7'], 'find': ['P(A ∩ B)', 'P(A | B)']},
+                     'P(A ∩ B) = 0.5 + 0.4 - 0.7 = 0.2', 'P(A | B) = P(A ∩ B)/P(B) = 0.2/0.4 = 1/2'),
+    'independent': part('$A$ and $B$ are independent, with $P(A) = 0.3$ and $P(B) = 0.2$. Find $P(A ∪ B)$.', '$0.44$',
+                        {'type': 'probability', 'given': ['P(A) = 0.3', 'P(B) = 0.2'], 'independent': True, 'find': 'P(A ∪ B)'},
+                        'P(A ∩ B) = 0.3(0.2) = 0.06', 'P(A ∪ B) = 0.3 + 0.2 - 0.06 = 0.44'),
+    'neither': part('$P(Case) = 0.55$, $P(Charger) = 0.4$ and $P(Case ∩ Charger) = 0.25$. Find $P(not Case ∩ not Charger)$.', '$0.3$',
+                    {'type': 'probability', 'given': ['P(Case) = 0.55', 'P(Charger) = 0.4', 'P(Case ∩ Charger) = 0.25'], 'find': 'P(not Case ∩ not Charger)'},
+                    'P(Case ∪ Charger) = 0.55 + 0.4 - 0.25 = 0.7', '1 - 0.7 = 0.3'),
+    'sum sign': part('Find the standard deviation of the sample 2, 5, 9, 12. Round to 2 decimal places.', '$s ≈ 4.40$',
+                     {'type': 'stats', 'data': [2, 5, 9, 12], 'find': 'sample standard deviation', 'round': 2},
+                     'x̄ = 28/4 = 7', 'Σ(x - x̄)^{2} = 25 + 4 + 4 + 25 = 58', 's = √((Σ(x - x̄)^{2})/(n - 1)) = √(58/3) ≈ 4.40'),
     'match': dict(part('Match each equation to its graph. (i) $r = 3 sin θ$ (ii) $r = 3$', '(i) B, (ii) A',
                        {'type': 'match', 'equations': {'i': 'r = 3 sin θ', 'ii': 'r = 3'}}),
                   figure={'type': 'row', 'figures': [{'type': 'polar', 'title': 'A', 'curves': ['r = 3']},
@@ -114,6 +141,14 @@ BAD = [
     ('two names', 'answer', '$(4, 120°)$ and $(-4, 60°)$'), ('two names', 2, '~Keep $r = -5$: $300° - 360° = -60°$'),
     ('fixed point', 1, 'b = 1.015b - 350'), ('fixed point', 2, '0.015b = 350'),
     ('rounded angle', 2, '~$θ ≈ 180° + 66.80° = 264.80°$, so $247°$'),
+    ('ferris wheel', 'answer', '$t = 4$ and $t = 8$ minutes'), ('ferris wheel', 4, ['30t = 480', '30t = 660']), ('ferris wheel', 4, '30t = 480'),
+    ('ball', 'answer', '$t = 4$ and $t = -1$ seconds'), ('ball', 2, '~$t = 4$ or $t = -2$'), ('ball', 3, 't = 5'),
+    ('whole number', 'answer', 'About $157$ deliveries'), ('whole number', 'answer', 'About $42$ deliveries'), ('lone sign', 1, 'x = 3'),
+    ('a or b', 'answer', '$0.8$'), ('a or b', 1, ['P(A ∪ B) = P(A) + P(B)', '= 0.35 + 0.45 = 0.8']),
+    ('backward', 'answer', '$P(A ∩ B) = 0.9$ and $P(A | B) = 1/2$'), ('backward', 'answer', '$P(A ∩ B) = 0.2$ and $P(A | B) = 2/5$'),
+    ('backward', 2, 'P(A | B) = P(A ∩ B)/P(A) = 0.2/0.5 = 2/5'),
+    ('independent', 'answer', '$0.5$'), ('independent', 1, 'P(A ∩ B) = 0.3 + 0.2 = 0.5'), ('neither', 'answer', '$0.7$'), ('neither', 1, 'P(Case ∪ Charger) = 0.55 + 0.4 = 0.95'),
+    ('sum sign', 'answer', '$s ≈ 3.81$'), ('sum sign', 2, 'Σ(x - x̄)^{2} = 25 + 4 + 4 + 16 = 49'), ('sum sign', 3, 's = √((Σ(x - x̄)^{2})/n) = √(58/4) ≈ 3.81'),
 ]
 
 # mistakes put into the example: (part, 'answer', 'work' or 'why', old text, new text)
@@ -173,6 +208,40 @@ class Checker(unittest.TestCase):
                             break
                 self.assertNotEqual(before, json.dumps(p, ensure_ascii=False), 'the mistake was not put in')
                 self.assertFalse(C.check_test({'title': 'x', 'problems': [{**problem, 'parts': [p]}]}).ok)
+
+    def test_wrong_reasons_are_caught(self):
+        for name, step, why in [('ball', 2, '$t - 4 = 0$ gives $4$, and $t + 2 = 0$ gives $-2$.'), ('linear', 1, '$2(x - 3) = 2x - 3$ for every x.'),
+                                ('quadratic roots', 2, 'Either $x - 3 = 0$ or $x - 1 = 0$.')]:
+            with self.subTest(why):
+                p = copy.deepcopy(GOOD.get(name) or part('Solve $x^{2} - x - 6 = 0$.', '$x = 3$ and $x = -2$', {'type': 'solve', 'equation': 'x^{2} - x - 6 = 0'},
+                                                         '(x - 3)(x + 2) = 0', '~$x = 3$ or $x = -2$'))
+                p['steps'][step - 1]['why'] = why
+                self.assertFalse(run(p)[0].ok)
+
+    def test_a_place_in_a_sentence_is_listed_and_not_wrong(self):
+        p = copy.deepcopy(GOOD['linear'])
+        p['steps'][0]['why'] = 'The two sides are not equal at $x = 1$.'
+        report, one = run(p)
+        self.assertTrue(report.ok, report.text())
+        self.assertIn('x = 1', [math for _, math, _ in one.unchecked])
+
+    def test_impossible_probabilities_are_caught(self):
+        for given in (['P(A) = 0.6', 'P(B) = 0.5', 'P(A ∩ B) = 0.05'], ['P(A) = 0.6', 'P(B) = 0.5', 'P(A ∩ B) = 0.55']):
+            text = ', '.join(f'${g}$' for g in given)
+            self.assertFalse(run(part(f'{text}. Find $P(A ∪ B)$.', '$1.05$', {'type': 'probability', 'given': given, 'find': 'P(A ∪ B)'}))[0].ok)
+        with self.subTest('not enough is given'):
+            self.assertFalse(run(part('$P(A) = 0.6$ and $P(B) = 0.3$. Find $P(A ∪ B)$.', '$0.9$',
+                                      {'type': 'probability', 'given': ['P(A) = 0.6', 'P(B) = 0.3'], 'find': 'P(A ∪ B)'}))[0].ok)
+
+    def test_numbers_from_an_earlier_part_and_percents_count_as_printed(self):
+        first = part('A store tests 3 phones. They last 8, 9 and 13 hours. Find the mean.', '$10$', {'type': 'stats', 'data': [8, 9, 13], 'find': 'mean'})
+        second = part('Find the median.', '$9$', {'type': 'stats', 'data': [8, 9, 13], 'find': 'median'})
+        third = part('55% buy a case, 40% a charger, and 25% both. What part buys a case or a charger?', '$0.7$', {'type': 'value', 'compute': '0.55 + 0.40 - 0.25'})
+        report = C.check_test({'title': 'x', 'problems': [{'parts': [first, second, third]}]})
+        self.assertTrue(report.ok, report.text())
+        self.assertEqual([p.level for p in report.parts], [C.FROM_PROBLEM, C.FROM_PROBLEM, C.FROM_SETUP])
+        self.assertNotIn('not in the problem', report.text())
+        self.assertNotIn('not printed', report.text())
 
     def test_watch_may_show_a_wrong_answer(self):
         for name, text in [('linear', '$x = 32.5$ comes from a sign that got lost: $2x - 3 = 5x + 9$.'), ('flip', '$x < -2$ forgets to flip.'),

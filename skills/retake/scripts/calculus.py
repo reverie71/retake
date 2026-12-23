@@ -66,6 +66,7 @@ class Calculus:
         self.said = {}                                              # "the curves meet at x = 0 and x = 2", said under a step
         self.constants = []                                         # values that C must have had in the lines so far
         self.integrand = None
+        self.unfinished = None                                      # h(t) = ∫ ... : h gets its formula from the line after it
         self.tries = []
         self.joined = False
         self.row = 0
@@ -140,6 +141,7 @@ class Calculus:
         elif ops == ['='] and xs[0].tag == 'atom' and xs[0].args[0] not in letters(xs[1]) | {var}:
             curve_letter, body, target = xs[0].args[0], xs[1], xs[0]
             world.depends[curve_letter] = body
+            self.define_function(world, curve_letter, var, body, note=False)        # y(2) is the y at x = 2
         elif not ops:
             body = target = xs[0]
         elif ops == ['=']:
@@ -641,12 +643,18 @@ class Calculus:
                 xs, ops = xs[1:], ops[1:]
             elif ops[0] == '=' and function_name(xs[0]) and function_name(xs[0])[0] not in worlds[0].functions:
                 fn, var = function_name(xs[0])
+                done = next((x for x in xs[1:] if not has_open_integral(x)), None)
+                self.unfinished = (fn, var) if done is None else None               # h(t) = ∫ 2t dt = t^{2} + C: h is the last one, with its C
                 for w in worlds:
-                    self.define_function(w, fn, var, xs[1], note=False)
+                    self.define_function(w, fn, var, done or xs[1], note=False)
                 if fn == 'F' and self.integrand is not None and var == self.free:
                     self.settle('=', Expr('join', Expr('atom', "F'"), xs[0].args[1]), self.integrand, f'F\'({var}) = {show(self.integrand)}',
                                 where, skip, work, soft)
                 xs, ops = xs[1:], ops[1:]
+            if self.unfinished and self.joined and not has_open_integral(xs[-1]):
+                for w in worlds:
+                    self.define_function(w, *self.unfinished, xs[-1], note=False)
+                self.unfinished = None
             both = [self.varies(x) for x in xs]
             for k, (op, p, q) in enumerate(zip(ops, xs, xs[1:])):
                 old = self.joined
