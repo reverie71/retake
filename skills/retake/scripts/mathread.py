@@ -8,6 +8,8 @@ How to write math:
     x^{2}  √(x + 1)  ∛8  √[4]{16}  a/b  2 · 3  |x|  log_{2} 8  ln x  sin^{2} x  sin^{-1}(1/2)  t_{n+1}  5 ± 2
     ⟨3, 4⟩ is a vector, ⟨5, 30°⟩ a vector given by length and direction
     (3, 4) is a point, (5, 30°) a point in polar coordinates, 3 + 4i a complex number
+    f'(x)  y''  dy/dx  d/dx(x^{2})  ∫ 2x dx  ∫_{0}^{3} x^{2} dx  [x^{3}/3]_{0}^{3}  lim_{x→2} (x^{2} - 4)/(x - 2)
+    5!  C(5, 2)  P(X < 85)  P(A ∩ B)  x̄  p̂
 Nothing here runs code from the text: the text is parsed into a small tree, and only arithmetic is done on it.
 """
 import cmath
@@ -16,16 +18,21 @@ import math
 import re
 from fractions import Fraction
 
+import numeric
+from numeric import Unsettled
+
 FUNCTIONS = {'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'arcsin', 'arccos', 'arctan', 'log', 'ln'}
 TRIG = {'sin', 'cos', 'tan', 'sec', 'csc', 'cot'}
-RELATIONS = ('=', '<', '>', '≤', '≥', '≠', '≈')
+RELATIONS = ('=', '<', '>', '≤', '≥', '≠', '≈', '→')
 SPELLED = {'pi': 'π', 'theta': 'θ', 'alpha': 'α', 'beta': 'β', 'sqrt': '√', 'cbrt': '∛', 'infinity': '∞'}
-SAME_AS = {'<=': '≤', '>=': '≥', '!=': '≠', '*': '·', '×': '·', '⋅': '·', '−': '-', '〈': '⟨', '〉': '⟩'}
+SAME_AS = {'<=': '≤', '>=': '≥', '!=': '≠', '*': '·', '×': '·', '⋅': '·', '−': '-', '〈': '⟨', '〉': '⟩', '->': '→'}
+DIFFERENTIAL = re.compile(r'd(?:[r-zθ])')                           # dx, dy, du, dt, ...
 PROSE = {'or', 'and', 'if', 'the', 'for', 'not'}
 SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 NUMBER = re.compile(r'\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+')
-SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒()[]{}⟨⟩|,^°√∛…?∞πθαβφ△∠') | set(SUPERSCRIPTS)
-TOKEN = re.compile(r'_\{|<=|>=|!=|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?|\.\d+|[A-Za-z]+|\S')
+SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒→()[]{}⟨⟩|,^°√∛…?∞πθαβφμσλχρ△∠∫!') | set(SUPERSCRIPTS)
+EVENT = r"P\((?:[A-Z]'*)(?:\s*[∩∪|]\s*[A-Z]'*)*\)"                   # P(A ∩ B): one name
+TOKEN = re.compile(EVENT + r"|[A-Za-z][\u0304\u0302]|[A-Za-z]'+|" + r'_\{|<=|>=|!=|->|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?|\.\d+|[A-Za-z]+|\S')
 
 
 class MathError(ValueError):
@@ -42,13 +49,21 @@ def tokenize(text):
         raise MathError('this math is too long for one line')
     if re.search(r'[(⟨]\s*-?\d{1,3},\d{3}\s*[)⟩]', text):
         raise MathError(f'"{text}" could be a pair or a thousands comma: put a space after the comma in a pair')
-    text = re.sub(r'_([A-Za-z0-9])', r'_{\1}', text)
+    text = re.sub(r'_([A-Za-z0-9])', r'_{\1}', text.replace('′', "'").replace('’', "'"))
+    text = re.sub(r"([A-Za-z])(?=[A-Za-z](?:'|[\u0304\u0302]))", r'\1 ', text)
+    text = re.sub(r'(?<![A-Za-z])lim(?![A-Za-z])', ' lim ', text).replace('dθ', ' dθ ')
     out = []
     for tok in TOKEN.findall(text):
         tok = SAME_AS.get(tok, tok)
-        if re.fullmatch('[A-Za-z]+', tok):
-            if tok in FUNCTIONS:
+        if tok == 'θ' and out and out[-1] == 'd':
+            out[-1] = 'dθ'
+        elif len(tok) > 1 and (tok[-1] in "'\u0304\u0302" or tok.startswith('P(')):
+            out.append(re.sub(r'\s*([∩∪|])\s*', r' \1 ', tok))       # f'  x̄  P(A ∩ B)
+        elif re.fullmatch('[A-Za-z]+', tok):
+            if tok in FUNCTIONS or tok == 'lim' or DIFFERENTIAL.fullmatch(tok):
                 out.append(tok)
+            elif len(tok) == 3 and DIFFERENTIAL.fullmatch(tok[1:]):
+                out += [tok[0], tok[1:]]                            # xdx
             elif tok in SPELLED:
                 out.append(SPELLED[tok])
             elif len(tok) > 1 and tok.isupper():
@@ -82,7 +97,7 @@ def _names_function(e):
 
 class Parser:
     def __init__(self, tokens):
-        self.t, self.i = tokens, 0
+        self.t, self.i, self.integrals = tokens, 0, 0
 
     def peek(self):
         return self.t[self.i] if self.i < len(self.t) else None
@@ -141,7 +156,11 @@ class Parser:
         out = self.unary()
         while True:
             tok = self.peek()
-            if tok == '/':
+            if tok == '/' and out.tag == 'join' and is_differential(out.args[1]) and self.i + 1 < len(self.t) and \
+                    DIFFERENTIAL.fullmatch(self.t[self.i + 1]):     # 2x dx/dt is 2x times dx/dt
+                self.take()
+                out = Expr('join', out.args[0], Expr('frac', out.args[1], Expr('atom', self.take())))
+            elif tok == '/':
                 self.take()
                 under = self.unary()
                 if _names_function(under):                          # log 20/log 3 is one fraction
@@ -156,8 +175,10 @@ class Parser:
 
     def starts_factor(self):
         tok = self.peek()
+        if self.integrals and tok is not None and DIFFERENTIAL.fullmatch(tok):
+            return False                                            # the dx that ends an integral
         return tok is not None and tok not in RELATIONS and tok not in SUPERSCRIPTS and tok not in (
-            '·', '÷', '/', '⇒', '+', '-', '±', '∓', ')', ']', '}', '⟩', ',', '^', '_{', '°')
+            '·', '÷', '/', '⇒', '+', '-', '±', '∓', ')', ']', '}', '⟩', ',', '^', '_{', '°', '!')
 
     def unary(self):
         if self.peek() in ('+', '-', '±', '∓'):
@@ -167,8 +188,16 @@ class Parser:
             tok = self.peek()
             if tok == '_{':
                 self.take()
-                out = Expr('sub', out, self.sequence())
+                low = self.sequence()
                 self.need('}')
+                if out.tag == 'group' and out.args[0] == '[' and self.peek() == '^':
+                    self.take()                                     # [x^{3}/3]_{0}^{2}
+                    out = Expr('between', out.args[1], low, self.primary())
+                else:
+                    out = Expr('sub', out, low)
+            elif tok == '!':
+                self.take()
+                out = Expr('fact', out)
             elif tok == '^':
                 self.take()
                 out = Expr('pow', out, self.primary() if self.peek() == '{' else self.unary())
@@ -185,6 +214,14 @@ class Parser:
         tok = self.take()
         if tok is None:
             raise MathError('something is missing at the end')
+        if tok == 'lim':
+            return self.limit()
+        if tok == '∫':
+            return self.integral()
+        if tok == 'd' and self.peek() in ('/', '^'):
+            out = self.operator()
+            if out:
+                return out
         if tok == '|':
             if '|' not in self.t[self.i:]:
                 raise MathError('an absolute value bar is not closed')
@@ -210,9 +247,77 @@ class Parser:
             inside = self.sequence()
             self.need({'(': ')', '[': ']', '{': '}'}[tok])
             return Expr('group', '(' if tok == '{' else tok, inside, ')' if tok == '{' else {'(': ')', '[': ']'}[tok])
-        if tok in SYMBOLS and tok not in '…?∞πθαβφ△∠':
+        if tok in SYMBOLS and tok not in '…?∞πθαβφμσλχρ△∠':
             raise MathError(f'"{tok}" is in the wrong place')
         return Expr('atom', tok)
+
+    def limit(self):
+        self.need('_{')
+        var = self.take()
+        if self.take() != '→':
+            raise MathError('write a limit like lim_{x→2} (x + 1)')
+        depth, inner = 1, []
+        while depth:
+            tok = self.take()
+            if tok is None:
+                raise MathError('a limit is not closed with }')
+            depth += (tok in ('{', '_{')) - (tok == '}')
+            inner.append(tok)
+        inner.pop()
+        side = 0
+        for mark, s in (('+', 1), ('-', -1)):                       # 0^{+} and 0^+
+            for tail in (['^', '{', mark, '}'], ['^', mark]):
+                if inner[-len(tail):] == tail:
+                    inner, side = inner[:-len(tail)], s
+        if not self.starts_factor() and self.peek() not in ('-', '+'):
+            raise MathError('nothing comes after lim')
+        return Expr('lim', var, Parser(inner).parse(), side, self.unary() if self.peek() in ('-', '+') else self.block())
+
+    def integral(self):
+        ends = {}
+        while self.peek() in ('_{', '^'):
+            if self.take() == '_{':
+                ends['low'] = self.sequence()
+                self.need('}')
+            else:
+                ends['high'] = self.primary() if self.peek() == '{' else self.unary()
+        if len(ends) == 1:
+            raise MathError('an integral needs both ends, like ∫_{0}^{3}')
+        self.integrals += 1
+        d = self.peek()
+        if d and DIFFERENTIAL.fullmatch(d):                         # ∫ dx/x
+            self.take()
+            body = Expr('atom', '1')
+            if self.peek() == '/':
+                self.take()
+                body = Expr('frac', body, self.unary())
+        else:
+            body, d = self.addition(), self.take()
+            if not (d and DIFFERENTIAL.fullmatch(d)):
+                raise MathError('an integral ends with dx: write ∫ (x + 1) dx')
+        self.integrals -= 1
+        return Expr('int', d[1:], ends.get('low'), ends.get('high'), body)
+
+    def operator(self):
+        """d/dx(...) or d^{2}y/dx^{2}, with the d already taken. None if it is just a letter d."""
+        rest = self.t[self.i:]
+        if rest[0] == '/' and len(rest) > 1 and DIFFERENTIAL.fullmatch(rest[1]):
+            self.i += 2
+            body = self.unary()
+            if _names_function(body):
+                body = Expr('join', body, self.unary())
+            if self.starts_factor():
+                raise MathError(f'"d/{rest[1]} {show(body)}{self.peek()}" is unclear: add brackets')
+            return Expr('diff', rest[1][1:], body)
+        flat = [x for x in rest[:12] if x not in '{}']
+        if len(flat) >= 6 and flat[0] == '^' and flat[1].isdigit() and flat[3] == '/' and DIFFERENTIAL.fullmatch(flat[4]) and flat[5:7] == flat[:2]:
+            while self.take() != '/':
+                pass
+            self.take()
+            self.need('^')
+            self.primary()
+            return Expr('dn', int(flat[1]), flat[2], flat[4][1:])
+        return None
 
     def under_root(self):
         """√2x is (√2)x: a root with no brackets covers one thing only."""
@@ -252,6 +357,18 @@ def show(e):
         return a[0] + show(a[1])
     if t == 'binary':
         return f'{show(a[1])} {a[0]} {show(a[2])}'
+    if t == 'fact':
+        return show(a[0]) + '!'
+    if t == 'between':
+        return f'[{show(a[0])}]_{{{show(a[1])}}}^{{{show(unwrap(a[2]))}}}'
+    if t == 'lim':
+        return f'lim_{{{a[0]}→{show(a[1])}{ {0: "", 1: "^{+}", -1: "^{-}"}[a[2]]}}} {show(a[3])}'
+    if t == 'int':
+        return '∫' + (f'_{{{show(a[1])}}}^{{{show(unwrap(a[2]))}}}' if a[1] else '') + f' {show(a[3])} d{a[0]}'
+    if t == 'diff':
+        return f'd/d{a[0]} {show(a[1])}'
+    if t == 'dn':
+        return f'd^{{{a[0]}}}{a[1]}/d{a[2]}^{{{a[0]}}}'
     if t == 'join':
         last = a[0].args[1] if a[0].tag == 'join' else a[0]
         return show(a[0]) + (' ' if _names_function(last) or _names_function(a[1]) else '') + show(a[1])
@@ -273,9 +390,39 @@ def is_number(e):
     return e.tag == 'atom' and bool(NUMBER.fullmatch(e.args[0]))
 
 
+def is_differential(e):
+    return e.tag == 'atom' and bool(DIFFERENTIAL.fullmatch(e.args[0]))
+
+
 def letters(e):
-    """The letters that stand for something: not numbers, functions, π or a sign."""
-    return {a for a in atoms(e) if not NUMBER.fullmatch(a) and a not in FUNCTIONS and a not in ('π', '…', '?', '∞', '△', '∠')}
+    """The letters that stand for something: not numbers, functions, π or a sign, and not the x of a limit or a definite integral."""
+    if e.tag == 'lim':
+        return letters(e.args[1]) | letters(e.args[3]) - {e.args[0]}
+    if e.tag == 'int' and e.args[1]:
+        return letters(e.args[1]) | letters(e.args[2]) | letters(e.args[3]) - {e.args[0]}
+    if e.tag == 'between':
+        return letters(e.args[1]) | letters(e.args[2])
+    if e.tag == 'dn':
+        return {e.args[1]}
+    if e.tag != 'atom':
+        return set().union(*(letters(x) for x in e.args if isinstance(x, Expr)))
+    return {a for a in e.args if not NUMBER.fullmatch(a) and a not in FUNCTIONS and a not in ('π', '…', '?', '∞', '△', '∠')}
+
+
+CALC = ('lim', 'int', 'diff', 'dn', 'between')
+
+
+def has_calc(e):
+    return any(x.tag in CALC or x.tag == 'atom' and (x.args[0].endswith("'") or DIFFERENTIAL.fullmatch(x.args[0])) for x in walk(e))
+
+
+def called(e, functions):
+    """('f', 'x') for f(x), ("f'", 'x') for f'(x), when f is one of these functions. Else None."""
+    if e.tag == 'join' and e.args[0].tag == 'atom' and e.args[0].args[0].rstrip("'") in functions and e.args[1].tag == 'group':
+        inside = e.args[1].args[1]
+        if inside.tag == 'atom' and not is_number(inside) and inside.args[0] not in ('e', 'π', '∞'):
+            return e.args[0].args[0], inside.args[0]
+    return None
 
 
 def unwrap(e):
@@ -349,11 +496,29 @@ class World:
         self.sign = 1                                               # which way ± goes
         self.complex = False                                        # may √ of a negative number give i?
         self.nudge = {}                                             # id(atom) -> value, to see how much rounding matters
+        self.tolerance = 1e-9
+        self.free = None                                            # the letter that varies in a calculus problem
+        self.depends = {}                                           # letters that change with it: {'u': its tree, or a function of the world}
+        self.base = {}                                              # where ∫ f(x) dx starts from, when it has no ends
+        self.chance = None                                          # the distribution behind P(X < 5)
 
     def copy(self, **values):
         w = World(self.values, self.degrees, self.sequences, self.functions, self.kind)
+        w.tolerance, w.free, w.depends, w.base, w.chance = self.tolerance, self.free, dict(self.depends), self.base, self.chance
         w.values.update(values)
         return w
+
+    def move(self, var, v):
+        """The same world with another x, and everything that depends on x worked out again."""
+        w = self.copy(**{var: v})
+        if var == self.free:
+            for name, how in self.depends.items():
+                w.values[name] = how(w) if callable(how) else evaluate(how, w)
+        return w
+
+    def slope(self, e, order=1):
+        """The derivative of a tree with respect to the letter that varies."""
+        return numeric.derivative(lambda t: real(evaluate(e, self.move(self.free, t))), real(self.values[self.free]), order)
 
     def to_radians(self, a):
         return math.radians(a) if self.degrees else a
@@ -384,6 +549,8 @@ def nice(v):
 
 def gap(a, b):
     """How far apart two values are. A point or complex number can equal a vector with the same parts."""
+    if isinstance(a, float) and isinstance(b, float) and (math.isinf(a) or math.isinf(b)):
+        return 0.0 if a == b else math.inf
     if isinstance(a, Vec) or isinstance(b, Vec):
         a, b = (Vec(x.real, x.imag) if isinstance(x, complex) else x for x in (a, b))
         if not (isinstance(a, Vec) and isinstance(b, Vec) and len(a.v) == len(b.v)):
@@ -393,7 +560,8 @@ def gap(a, b):
 
 
 def close(a, b, tolerance=1e-9):
-    return gap(a, b) <= tolerance * max(1.0, abs(a), abs(b))
+    apart = gap(a, b)
+    return apart == 0 or math.isfinite(apart) and apart <= tolerance * max(1.0, abs(a), abs(b))
 
 
 def _add(a, b, s=1):
@@ -491,6 +659,9 @@ def _function(e, w):
         name = e.args[0]
         if name in w.functions:
             return w.functions[name]
+        if name.endswith("'") and name.rstrip("'") in w.functions:
+            f, order = w.functions[name.rstrip("'")], name.count("'")
+            return lambda v: numeric.derivative(lambda t: real(f(t)), real(v), order)
         if name in TRIG:
             return lambda v: _trig(name, v, w)
         if name in ('arcsin', 'arccos', 'arctan'):
@@ -521,8 +692,58 @@ def _flat(e):
     return [f for x in e.args for f in _flat(x)] if e.tag == 'join' else [e]
 
 
+def _chance(name, inside, w):
+    """P(X < 5), or C(5, 2) and P(5, 2) for the number of ways to choose and to arrange."""
+    if inside.tag != 'group' or inside.args[0] != '(':
+        return None
+    e = inside.args[1]
+    if e.tag == 'list' and len(e.args) == 2:
+        n, k = (real(evaluate(x, w)) for x in e.args)
+        if n != int(n) or k != int(k) or not 0 <= k <= n:
+            raise MathError(f'{name}({show(e)}) needs whole numbers, with the bigger one first')
+        return float(math.comb(int(n), int(k)) if name == 'C' else math.perm(int(n), int(k)))
+    xs, ops = chain(e)
+    if name != 'P' or not ops:
+        return None
+    where = [k for k, x in enumerate(xs) if unwrap_bars(x).tag == 'atom' and unwrap_bars(x).args[0] in 'XZz']
+    if len(where) != 1 or len(xs) > 3 or len(xs) == 3 and where != [1]:
+        raise MathError(f'write a probability like P(X < 5) or P(2 ≤ X ≤ 5), with X, or z for the standard normal: "{show(e)}"')
+    k = where[0]
+    letter = unwrap_bars(xs[k]).args[0]
+    d = numeric.Normal() if letter in 'Zz' else w.chance
+    if d is None:
+        raise Unknown('the distribution of X')
+    bars = xs[k].tag == 'group'
+    lo, hi, lo_in, hi_in = -math.inf, math.inf, True, True
+    for j, op in enumerate(ops):
+        v = real(evaluate(xs[j] if j < k else xs[j + 1], w))
+        if j < k:                                                   # 2 ≤ X is X ≥ 2
+            op = {'<': '>', '>': '<', '≤': '≥', '≥': '≤'}.get(op, op)
+        if op == '=' and not bars:
+            return d.exactly(v)
+        if op in '<≤':
+            hi, hi_in = v, op == '≤'
+        elif op in '>≥':
+            lo, lo_in = v, op == '≥'
+        else:
+            raise MathError(f'can\'t work out P({show(e)})')
+    if bars:                                                        # |z| < 2 or |z| > 2
+        c, c_in = (hi, hi_in) if hi < math.inf else (lo, lo_in)
+        inner = max(0.0, d.below(c, c_in) - d.below(-c, not c_in)) if hi < math.inf else 1 - max(0.0, d.below(c, not c_in) - d.below(-c, c_in))
+        return inner
+    return max(0.0, d.below(hi, hi_in) - (d.below(lo, not lo_in) if lo > -math.inf else 0.0))
+
+
+def unwrap_bars(e):
+    return unwrap(e.args[1]) if e.tag == 'group' and e.args[0] == '|' else e
+
+
 def _factor(fs, j, w):
     """The value of the factor that starts at j, and where the next one starts. A function takes what follows it."""
+    if fs[j].tag == 'atom' and fs[j].args[0] in ('C', 'P') and j + 1 < len(fs) and fs[j].args[0] not in w.functions:
+        v = _chance(fs[j].args[0], fs[j + 1], w)
+        if v is not None:
+            return v, j + 2
     minus = fs[j].tag == 'unary' and fs[j].args[0] == '-' and _function(fs[j].args[1], w) is not None
     head = fs[j].args[1] if minus else fs[j]
     fn = _function(head, w)
@@ -577,7 +798,54 @@ def evaluate(e, w):
             return math.e
         if name == 'i':
             return 1j
+        if name == '∞':
+            return math.inf
+        if DIFFERENTIAL.fullmatch(name) and name[1:] in w.depends:  # du = u'(x) dx
+            return w.slope(Expr('atom', name[1:])) * w.values.get('d' + w.free, 1.0)
+        if name.endswith("'") and name.rstrip("'") in w.depends:
+            return w.slope(Expr('atom', name.rstrip("'")), name.count("'"))
         raise Unknown(name)
+    if t == 'dn':
+        if a[1] in w.functions and a[2] in w.values:
+            return numeric.derivative(lambda x: real(w.functions[a[1]](x)), real(w.values[a[2]]), a[0])
+        if a[1] not in w.depends:
+            raise Unknown(show(e))
+        return w.slope(Expr('atom', a[1]), a[0])
+    if t == 'fact':
+        v = real(evaluate(a[0], w))
+        if v != int(v) or not 0 <= v <= 170:
+            raise MathError('a factorial needs a whole number from 0 to 170')
+        return float(math.factorial(int(v)))
+    if t == 'lim':
+        return numeric.limit(lambda x: real(evaluate(a[3], w.move(a[0], x))), real(evaluate(a[1], w)), a[2])
+    if t == 'diff':
+        if a[0] not in w.values:
+            raise Unknown(a[0])
+        return numeric.derivative(lambda x: real(evaluate(a[1], w.move(a[0], x))), real(w.values[a[0]]))
+    if t == 'int':
+        inside = lambda x: real(evaluate(a[3], w.move(a[0], x)))
+        if a[1]:
+            return numeric.integral(inside, real(evaluate(a[1], w)), real(evaluate(a[2], w)))
+        if a[0] not in w.base or a[0] not in w.values:
+            raise Unknown(f'an integral with no ends, in {a[0]}')
+        return numeric.panel(inside, real(w.base[a[0]]), real(w.values[a[0]]))
+    if t == 'between':
+        names = [n for n in letters(a[0]) if n not in w.values or n == w.free or n in w.depends]
+        names = [n for n in names if n not in 'eiC'] if len(names) > 1 else names
+        if len(names) != 1:
+            raise MathError(f'it is unclear which letter to put the ends into in {show(e)}')
+
+        def end(x, inward):
+            f = lambda t: real(evaluate(a[0], w.copy(**{names[0]: t})))
+            if math.isfinite(x):
+                try:
+                    return f(x)
+                except (ValueError, ZeroDivisionError):
+                    pass
+            return numeric.limit(f, x, 0 if math.isinf(x) else inward)
+        lo, hi = real(evaluate(a[1], w)), real(evaluate(a[2], w))
+        way = 1 if hi > lo else -1
+        return end(hi, -way) - end(lo, way)
     if t == 'deg':
         v = real(evaluate(a[0], w))
         return v if w.degrees else math.radians(v)
@@ -662,11 +930,11 @@ def rounding_room(e, w):
 def compare(op, a_tree, b_tree, w):
     a, b = evaluate(a_tree, w), evaluate(b_tree, w)
     if op == '=':
-        return close(a, b)
+        return close(a, b, w.tolerance)
     if op == '≈':
         return gap(a, b) <= rounding_room(b_tree, w)
     if op == '≠':
-        return not close(a, b)
+        return not close(a, b, w.tolerance)
     a, b = real(a), real(b)
     slack = 1e-12 * max(1, abs(a), abs(b))
     return {'<': a < b, '>': a > b, '≤': a <= b + slack, '≥': a >= b - slack}[op]

@@ -31,9 +31,9 @@ from typeset import BLUE, GRAY, GREEN, INK, LINE, RUST, SOFT, Text, line_up, sty
 
 WIDTH, INDENT = 492, 34
 LOOK = {
-    'title': style('Sans-Bold', 19, 24), 'subtitle': style('Sans', 9.5, 13, GRAY), 'body': style('Body', 9.8, 15),
-    'label': style('Sans-Bold', 9.8, 15, BLUE), 'number': style('Sans-Bold', 8.2, 15, GRAY), 'work': style('Body', 9.8, 15.5),
-    'why': style('Sans', 8.3, 11.6, SOFT), 'answer': style('Body-Bold', 9.8, 15, GREEN), 'watch': style('Sans', 8.5, 12, RUST),
+    'title': style('Sans-Bold', 19, 24), 'subtitle': style('Sans', 9.5, 13, GRAY), 'body': style('Body', 11.2, 15.5),
+    'label': style('Sans-Bold', 9.8, 15.5, BLUE), 'number': style('Sans-Bold', 8.2, 15.5, GRAY), 'work': style('Body', 11.4, 16),
+    'why': style('Sans', 8.2, 11.8, SOFT), 'answer': style('Body-Bold', 11.4, 15.5, GREEN), 'watch': style('Sans', 8.4, 12, RUST),
     'heading': style('Sans-Bold', 8.6, 12, BLUE), 'foot': style('Sans', 8, 11.5, GRAY),
 }
 

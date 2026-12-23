@@ -79,4 +79,4 @@ python3 -m unittest discover tests
 
 ## License
 
-MIT. The DejaVu fonts have [their own license](skills/retake/scripts/fonts/LICENSE.txt).
+MIT. The fonts (Computer Modern from KaTeX, and DejaVu) have [their own licenses](skills/retake/scripts/fonts/LICENSE.txt).

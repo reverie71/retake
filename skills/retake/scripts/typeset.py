@@ -1,6 +1,6 @@
 """Draws math and text on a PDF page: fractions, roots, exponents, subscripts, tall brackets, and lines of text with math in them.
 
-The math is read by mathread.py, so what is drawn is exactly what was checked.
+The math is read by mathread.py, so what is drawn is exactly what was checked. It is set in Computer Modern, the font of LaTeX.
 """
 import functools
 import re
@@ -13,7 +13,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Flowable
 
-from mathread import FUNCTIONS, NUMBER, Expr, MathError, parse, unwrap
+from mathread import DIFFERENTIAL, FUNCTIONS, NUMBER, RELATIONS, Expr, MathError, is_differential, parse, unwrap
 
 INK = colors.HexColor('#182536')
 BLUE = colors.HexColor('#315b79')
@@ -25,13 +25,15 @@ RUST = colors.HexColor('#ae543f')
 GREEN = colors.HexColor('#2f7a57')
 
 FONT_FOLDER = Path(__file__).resolve().parent / 'fonts'
-FONTS = {'Body': 'DejaVuSerif.ttf', 'Body-Bold': 'DejaVuSerif-Bold.ttf', 'Body-Italic': 'DejaVuSerif-Italic.ttf',
+FONTS = {'Body': 'KaTeX_Main-Regular.ttf', 'Body-Bold': 'KaTeX_Main-Bold.ttf', 'Body-Italic': 'KaTeX_Math-Italic.ttf',
+         'Size1': 'KaTeX_Size1-Regular.ttf', 'Size2': 'KaTeX_Size2-Regular.ttf', 'Size3': 'KaTeX_Size3-Regular.ttf',
+         'Size4': 'KaTeX_Size4-Regular.ttf', 'Serif': 'DejaVuSerif.ttf', 'Serif-Bold': 'DejaVuSerif-Bold.ttf',
          'Sans': 'DejaVuSans.ttf', 'Sans-Bold': 'DejaVuSans-Bold.ttf'}
 for _name, _file in FONTS.items():
     if _name not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(TTFont(_name, str(FONT_FOLDER / _file)))
 
-AXIS, RULE = .3, .05                    # height of a fraction bar above the line of text, and its thickness, in font sizes
+AXIS, RULE = .25, .042                  # height of a fraction bar above the line of text, and its thickness, in font sizes
 SMALL = .7                              # size of an exponent
 
 
@@ -52,6 +54,12 @@ def _extent(font, ch):
     return (0., 0.) if x1 <= x0 else (max(0., -y0 / 1000.), max(0., y1 / 1000.))
 
 
+@functools.lru_cache(maxsize=None)
+def _lean(ch):
+    """How far a slanted letter hangs over the space after it, in font sizes."""
+    return max(0., _pil('Body-Italic').getbbox(ch, anchor='ls')[2] / 1000. - pdfmetrics.stringWidth(ch, 'Body-Italic', 1))
+
+
 def has(font, ch):
     return ord(ch) in pdfmetrics.getFont(font).face.charToGlyph
 
@@ -60,7 +68,7 @@ class Box:
     """Something drawn: its width, height above the line, depth below it, and the marks that make it up."""
 
     def __init__(self, w=0., h=0., d=0.):
-        self.w, self.h, self.d, self.items = w, h, d, []
+        self.w, self.h, self.d, self.lean, self.items = w, h, d, 0., []
 
     def add(self, other, dx, dy=0.):
         for it in other.items:
@@ -75,15 +83,52 @@ class Box:
         self.d = max(self.d, other.d - dy)
 
 
+def font_for(ch, font):
+    """This font, or the next one that has the letter."""
+    bold = '-Bold' if font.endswith('Bold') else ''
+    return next((f for f in (font, 'Body' + bold, 'Serif' + bold, 'Sans' + bold) if has(f, ch)), 'Sans')
+
+
+def runs(text, font):
+    """The text in pieces that each fit one font: [(piece, font), ...]"""
+    out = []
+    for ch in text.replace('·', '⋅'):
+        f = font if ch == ' ' else font_for(ch, font)
+        if out and out[-1][1] == f:
+            out[-1][0] += ch
+        else:
+            out.append([ch, f])
+    return out
+
+
 def glyphs(text, font, size):
-    if not all(has(font, ch) for ch in text):
-        font = 'Sans'
-    box = Box(pdfmetrics.stringWidth(text, font, size))
-    for ch in text:
-        h, d = _extent(font, ch)
-        box.h, box.d = max(box.h, h * size), max(box.d, d * size)
-    box.items.append(('text', 0., 0., text, font, size))
+    if text == '≠':
+        return over(glyphs('=', font, size), glyphs('/', font, size))
+    box = Box()
+    for piece, f in runs(text, font):
+        for ch in piece:
+            h, d = _extent(f, ch)
+            box.h, box.d = max(box.h, h * size), max(box.d, d * size)
+        box.items.append(('text', box.w, 0., piece, f, size))
+        box.w += pdfmetrics.stringWidth(piece, f, size)
     return box
+
+
+def letter(name, size):
+    """A letter in math, with room after it so it doesn't run into a bracket."""
+    box = glyphs(name, 'Body-Italic', size)
+    if has('Body-Italic', name[-1]):
+        box.lean = _lean(name[-1]) * size
+        box.w += box.lean
+    return box
+
+
+def over(one, two):
+    """Two marks on top of each other, centered."""
+    out = Box(max(one.w, two.w))
+    out.add(one, (out.w - one.w) / 2)
+    out.add(two, (out.w - two.w) / 2)
+    return out
 
 
 def beside(*boxes):
@@ -109,22 +154,36 @@ def fraction(top, bottom, size):
     return out
 
 
+TALL = (('Body', .5), ('Size1', .6), ('Size2', .9), ('Size3', 1.2), ('Size4', 1.5))   # fonts for brackets and roots: half their height
+
+
 def root(body, size, index=None):
-    bar = RULE * size
-    top, low = body.h + .14 * size + bar, -(body.d + .1 * size)
-    tall = top - low
-    w = .36 * size + .12 * tall
-    out = Box(w + body.w + .14 * size, top, -low)
-    out.items += [('line', [(0., low + .42 * tall), (.24 * w, low + .5 * tall)], .9 * bar),
-                  ('line', [(.24 * w, low + .5 * tall), (.52 * w, low)], 2 * bar),
-                  ('line', [(.52 * w, low), (w, top - bar / 2)], .9 * bar),
-                  ('bar', w, top - bar, body.w + .14 * size, bar)]
-    out.add(body, w + .06 * size)
+    bar, gap = RULE * size, .13 * size
+    top, low = body.h + gap + bar, -(body.d + .03 * size)
+    font = next((f for f, half in TALL if 2 * half * size >= top - low), None)
+    if font:                                                        # the root sign of the font, moved up or down to meet its bar
+        sign = glyphs('√', font, size)
+        w, low = sign.w, min(low, top - (sign.h + sign.d))
+        out = Box(w + body.w + .06 * size, top, -low)
+        out.add(sign, 0., top - sign.h)
+        out.items.append(('bar', w - .012 * size, top - bar, body.w + .072 * size, bar))
+        out.h, out.d = top, -low
+        start = w + .02 * size
+    else:
+        tall = top - low
+        w = .5 * size + .1 * tall
+        out = Box(w + body.w + .1 * size, top, -low)
+        out.items += [('line', [(0., low + .42 * tall), (.24 * w, low + .5 * tall)], .9 * bar),
+                      ('line', [(.24 * w, low + .5 * tall), (.52 * w, low)], 2 * bar),
+                      ('line', [(.52 * w, low), (w, top - bar / 2)], .9 * bar),
+                      ('bar', w, top - bar, body.w + .1 * size, bar)]
+        start = w + .05 * size
+    out.add(body, start)
     if index:
         small = glyphs(str(index), 'Body', size * .55)
         shift = max(0., small.w - .3 * w)
         moved = Box()
-        moved.add(small, 0., low + .6 * tall)
+        moved.add(small, max(0., .3 * w - small.w), low + .6 * (top - low))
         moved.add(out, shift)
         moved.w = out.w + shift
         return moved
@@ -134,33 +193,43 @@ def root(body, size, index=None):
 def bracket(ch, body, size):
     """A bracket as tall as what it holds."""
     axis = AXIS * size
-    half = max(body.h - axis, body.d + axis) + .06 * size
-    if ch in '⟨⟩' or 2 * half <= 1.35 * size:
-        return glyphs(ch, 'Body', size)
-    top, low = axis + half, axis - half
-    tall = top - low
-    thick = .06 * size
+    half = max(body.h - axis, body.d + axis)
     if ch == '|':
-        out = Box(.34 * size, top, -low)
-        out.items.append(('bar', .14 * size, low, .055 * size, tall))
+        half = max(half + .04 * size, .5 * size)
+        out = Box(.28 * size, axis + half, half - axis)
+        out.items.append(('bar', .118 * size, axis - half, .044 * size, 2 * half))
         return out
-    w = min(.26 * size + .06 * tall, .6 * size)
+    font = next((f for f, tall in TALL if tall * size >= .92 * half), None)
+    if font:
+        return glyphs(ch, font, size)
+    top, low = axis + half, axis - half                             # taller than the font has: drawn
+    tall, thick = top - low, .07 * size
+    w = .8 * size
     out = Box(w, top, -low)
     if ch in '()':
-        near, far = .1 * size, w - .06 * size
+        near, far = .2 * size, w - .08 * size
         steps = [k / 24 for k in range(25)]
-        # one side of the stroke, then back along the other: thick in the middle and thin at the ends
         curve = [(near + (far - near) * (2 * t - 1) ** 2, top - tall * t) for t in steps]
         inner = [(x + thick * (1.1 - abs(2 * t - 1)) + .012 * size, y) for (x, y), t in zip(curve, steps)]
         shape = curve + inner[::-1]
-        if ch == ')':
-            shape = [(w - x, y) for x, y in shape]
-        out.items.append(('fill', shape, 0))
+        out.items.append(('fill', [(w - x, y) for x, y in shape] if ch == ')' else shape, 0))
+    elif ch in '⟨⟩':
+        ends = [(w - .15 * size, top), (.2 * size, axis), (w - .15 * size, low)]
+        out.items.append(('line', ends[:2] if ch == '⟨' else [(w - x, y) for x, y in ends[:2]], .7 * thick))
+        out.items.append(('line', ends[1:] if ch == '⟨' else [(w - x, y) for x, y in ends[1:]], .7 * thick))
     else:
-        x = .12 * size if ch == '[' else w - .12 * size - thick
-        arm = w - .2 * size
+        x = .25 * size if ch == '[' else w - .25 * size - thick
+        arm = .45 * size
         left = x if ch == '[' else x + thick - arm
         out.items += [('bar', x, low, thick, tall), ('bar', left, top - thick, arm, thick), ('bar', left, low, arm, thick)]
+    return out
+
+
+def raised(text, size):
+    """Small text above the line, like the 2 in d²y."""
+    out, small = Box(), glyphs(text, 'Body', size * SMALL)
+    out.add(small, .03 * size, .4 * size)
+    out.w = small.w + .06 * size
     return out
 
 
@@ -180,9 +249,26 @@ def build(e, size, small=False):
     t, a = e.tag, e.args
     if t == 'atom':
         name = a[0]
-        if NUMBER.fullmatch(name) or name in FUNCTIONS or not (name.isalpha() or name in 'θαβφ') or name == 'π':
+        if name.startswith('P('):                                   # P(A ∩ B)
+            return beside(*(.16 * size if x == ' ' else letter(x, size) if x.isalpha() else raised('′', size) if x == "'" else glyphs(x, 'Body', size)
+                            for x in name))
+        if name[-1] in '\u0304\u0302':                              # x̄ and p̂
+            box = glyphs(name[0], 'Body-Italic', size)
+            top, w = box.h + .1 * size, box.w
+            if name[-1] == '\u0304':
+                box.items.append(('bar', .08 * size, top, w - .1 * size, .055 * size))
+            else:
+                box.items += [('line', [(.16 * size, top), (w / 2 + .05 * size, top + .13 * size)], .055 * size),
+                              ('line', [(w / 2 + .05 * size, top + .13 * size), (w - .06 * size, top)], .055 * size)]
+            box.h = top + .15 * size
+            return box
+        if name.endswith("'"):
+            return beside(letter(name.rstrip("'"), size), raised('′' * name.count("'"), size))
+        if name == 'lim' or name in 'μσλχρ':
+            return glyphs(name, 'Body', size) if name == 'lim' else letter(name, size)
+        if NUMBER.fullmatch(name) or name in FUNCTIONS or not name.isalpha():
             return glyphs(name, 'Body', size)
-        return glyphs(name, 'Body-Italic', size)
+        return letter(name, size)
     if t == 'deg':
         return beside(build(a[0], size, small), glyphs('°', 'Body', size))
     if t == 'root':
@@ -200,7 +286,7 @@ def build(e, size, small=False):
             script = build(inner, size * SMALL, True)
         out = Box()
         out.add(base, 0.)
-        x = base.w + .04 * size
+        x = base.w - (base.lean if t == 'sub' else 0.) + .04 * size
         out.add(script, x, max(.4 * size, base.h - .32 * size) if t == 'pow' else -max(.18 * size, script.h - .42 * size))
         out.w = x + script.w + .03 * size
         return out
@@ -210,13 +296,57 @@ def build(e, size, small=False):
             return beside(glyphs('−', 'Body', size), build(Expr('frac', top.args[1], bottom), size, small))
         inner = size * (.86 if small else 1)
         return fraction(build(unwrap(top), inner, small), build(unwrap(bottom), inner, small), size)
+    if t == 'fact':
+        return beside(build(a[0], size, small), glyphs('!', 'Body', size))
+    if t == 'dn':
+        d = lambda: glyphs('d', 'Body-Italic', size)
+        top = beside(d(), raised(str(a[0]), size), glyphs(a[1], 'Body-Italic', size))
+        return fraction(top, beside(d(), glyphs(a[2], 'Body-Italic', size), raised(str(a[0]), size)), size)
+    if t == 'diff':
+        op = fraction(glyphs('d', 'Body-Italic', size), glyphs('d' + a[0], 'Body-Italic', size), size)
+        return beside(op, .1 * size, build(a[1], size, small))
+    if t == 'lim':
+        under = beside(glyphs(a[0], 'Body-Italic', size * SMALL), glyphs('→', 'Body', size * SMALL), build(unwrap(a[1]), size * SMALL, True))
+        if a[2]:
+            under = beside(under, raised('+' if a[2] > 0 else '−', size * SMALL))
+        word = glyphs('lim', 'Body', size)
+        out = Box(max(word.w, under.w))
+        out.add(word, (out.w - word.w) / 2)
+        out.add(under, (out.w - under.w) / 2, -under.h - .14 * size)
+        return beside(out, .2 * size, build(a[3], size, small))
+    if t == 'int':
+        body = build(a[3], size, small)
+        big = size >= 10 and not small
+        sign = glyphs('∫', 'Size2' if big else 'Size1', size)
+        out, lean = Box(sign.w), (.39 if big else .14) * size       # the top of the sign leans to the right
+        out.add(sign, 0.)
+        if a[1]:
+            low, high = (build(unwrap(x), size * SMALL, True) for x in a[1:3])
+            out.add(high, sign.w + lean + .06 * size, sign.h - .75 * high.h)
+            out.add(low, sign.w + .03 * size, -sign.d + .1 * size)
+            out.w = max(sign.w + lean + .06 * size + high.w, sign.w + low.w) + .08 * size
+        else:
+            out.w = sign.w + .6 * lean
+        plain = a[3].tag == 'atom' and a[3].args[0] == '1'
+        return beside(out, .08 * size, *(() if plain else (body, .16 * size)), glyphs('d' + a[0], 'Body-Italic', size))
+    if t == 'between':
+        body = build(a[0], size, small)
+        left, right = bracket('[', body, size), bracket(']', body, size)
+        low, high = (build(unwrap(x), size * SMALL, True) for x in a[1:3])
+        ends = Box(max(low.w, high.w) + .05 * size)
+        ends.add(high, .04 * size, max(right.h, .8 * size) - high.h * .7)
+        ends.add(low, .04 * size, -max(right.d, .2 * size) - low.h * .3)
+        return beside(left, body, right, ends)
     if t == 'unary':
         return beside(glyphs({'-': '−'}.get(a[0], a[0]), 'Body', size), build(a[1], size, small))
     if t == 'binary':
-        gap = (.1 if small else .24) * size
+        gap = (.08 if small else .278 if a[0] in RELATIONS else .222) * size
         return beside(build(a[1], size, small), gap, glyphs({'-': '−'}.get(a[0], a[0]), 'Body', size), gap, build(a[2], size, small))
     if t == 'join':
         left, right = a
+        if right.tag == 'atom' and DIFFERENTIAL.fullmatch(right.args[0]) or right.tag in ('int', 'lim', 'diff') or \
+                right.tag == 'frac' and is_differential(right.args[0]):
+            return beside(build(left, size, small), .16 * size, build(right, size, small))
         last = left
         while last.tag == 'join':
             last = last.args[1]
@@ -288,7 +418,7 @@ class Text(Flowable):
     def __init__(self, text, look, math_size=None, center=False):
         Flowable.__init__(self)
         self.look, self.center = look, center
-        self.math_size = math_size or look.fontSize + .4
+        self.math_size = math_size or look.fontSize * (1.16 if look.fontName.startswith('Sans') else 1)
         self.tokens = self._split(text.replace('\\$', '¤'))
         self.lines, self.drop = [], 0.                              # drop: extra room above, to line up with a taller neighbor
 
@@ -309,11 +439,10 @@ class Text(Flowable):
                     font = look.fontName
                     if bold and not font.endswith('Bold'):
                         font += '-Bold'
-                    if not all(has(font, ch) for ch in word if not ch.isspace()):
-                        font = 'Sans'
                     if word.isspace():
                         word = ' '
-                    out.append(dict(text=word, font=font, w=pdfmetrics.stringWidth(word, font, look.fontSize),
+                    pieces = runs(word, font)
+                    out.append(dict(runs=pieces, w=sum(pdfmetrics.stringWidth(t, f, look.fontSize) for t, f in pieces),
                                     h=look.fontSize * .78, d=look.fontSize * .22, space=word == ' '))
         return out
 
@@ -374,7 +503,10 @@ class Text(Flowable):
                     c.restoreState()
                 else:
                     c.setFillColor(self.look.textColor)
-                    c.setFont(t['font'], self.look.fontSize)
-                    c.drawString(x, y, t['text'])
+                    at = x
+                    for piece, font in t['runs']:
+                        c.setFont(font, self.look.fontSize)
+                        c.drawString(at, y, piece)
+                        at += pdfmetrics.stringWidth(piece, font, self.look.fontSize)
                 x += t['w'] * t['scale']
             top -= h
