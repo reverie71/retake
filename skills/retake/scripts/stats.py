@@ -101,12 +101,15 @@ class Stats:
                 raise MathError(f'{len(roots)} values of {var} have {c["where"]}')
             for s in self.chosen(c, 1):
                 self.compare_answer(s, roots[0], c.get('round'), world, f'{var}: ')
-            world.values[var] = roots[0]
+            world.values.update({var: roots[0], 'z': (roots[0] - d.mean) / d.sd})
         else:
             self.compare_found(as_list(c['find']), lambda what: [M.evaluate(parse(what), world)], c.get('round'), world, c)
         world.tolerance = 1e-6
         self.use([world])
         there = self.printed_numbers() + [v / 100 for v in self.printed_numbers()]
         new = [nice(v) for v in numbers if not any(M.close(v, u) for u in there)]
+        if not new and c.get('find') and all(self.in_problem(t) for t in as_list(c['find'])):
+            self.say(setup)
+            return self.from_problem()
         self.say(f'setup: {setup}' + (f'; {", ".join(new)} not in the problem' if new else ''))
         return self.from_setup()

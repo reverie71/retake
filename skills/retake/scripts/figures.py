@@ -5,12 +5,11 @@ A graph is drawn from its equation, the same text the checker reads. See referen
 import math
 
 from reportlab.lib import colors
-from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Flowable, Table, TableStyle
 
 import mathread as M
 from mathread import MathError, World, chain, letters, parse
-from typeset import BLUE, GRAY, GREEN, INK, PALE, RUST, Text, style
+from typeset import BLUE, GRAY, GREEN, INK, PALE, RUST, Text, draw_box, glyphs, math_box, style
 
 GRID, RING = colors.HexColor('#dbe2e9'), colors.HexColor('#c3ccd6')
 AXIS = colors.HexColor('#7d8a98')
@@ -260,13 +259,16 @@ class Plane(Drawing):
         name = a.get('label')
         if name:
             side = -1 if a.get('side') == 'right' else 1
-            name = name.replace('-', '−')
-            half = stringWidth(name, 'Body-Italic', 10) / 2
+            try:
+                box = math_box(name, 10.5)
+            except MathError:                                       # a word, like wind
+                box = glyphs(name, 'Body', 10)
+            half = box.w / 2
             off = 6 + abs(uy) * half + abs(ux) * 3.5                # a long name needs more room beside a steep arrow
             tx, ty = (x0 + x1) / 2 - uy * off * side, (y0 + y1) / 2 + ux * off * side
             c.setFillColor(colors.white)
             c.rect(tx - half - 1, ty - 4.5, 2 * half + 2, 10, stroke=0, fill=1)
-            self.words(tx, ty - 3, name, 'Body-Italic', 10, col, True)
+            draw_box(self.canv, box, tx - half, ty - 3, col)
 
 
 class Row(Drawing):

@@ -50,7 +50,7 @@ It catches things like:
 - a standard deviation that divided by the wrong number
 - `<` where it should be `≤`
 
-The tests plant 167 mistakes in answer keys, and the script has to catch all of them.
+The tests plant 168 mistakes in answer keys, and the script has to catch all of them.
 
 ## What it can't do
 

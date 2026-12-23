@@ -621,7 +621,7 @@ class Calculus:
         plain_name = name and not name.endswith("'") and not M.DIFFERENTIAL.fullmatch(name) and name not in 'ei'
         try:
             if name in self.loose and ops[0] in '=≈' and not self.varies(xs[1]) and 'C' not in letters(xs[1]):
-                self.put_in(name, xs, ops, text, where, soft)
+                self.put_in(name, xs, ops, where, work and not soft)
                 xs, ops = xs[1:], ops[1:]
             elif plain_name and ops[0] == '=' and name == 'C':
                 self.set_constant(xs[1], text, where, soft)
@@ -699,8 +699,8 @@ class Calculus:
         for w in self.worlds:
             w.values['C'] = v
 
-    def put_in(self, name, xs, ops, text, where, soft):
-        """x = 2: it has to solve the equations before it. After it, lines about x are also tried with x = 2."""
+    def put_in(self, name, xs, ops, where, work):
+        """x = 2: as a line of work it has to solve the equations before it. After it, lines about x are also tried with x = 2."""
         first = self.worlds[0]
         vals = [M.real(v) for v in M.every_value(xs[1], first)]
         room = M.rounding_room(xs[1], first) if ops[0] == '≈' else 0.0
@@ -709,7 +709,7 @@ class Calculus:
         self.at += [(name, v) for v in vals]
         self.everywhere += [(name, v) for v in vals if (name, v) not in self.everywhere]
         ready = [e for e in self.pending if name in letters(e['sides'][0]) | letters(e['sides'][1])]
-        if not ready or soft or where == 'ask':
+        if not ready or not work or where == 'ask':
             return
 
         def solves(e, v):

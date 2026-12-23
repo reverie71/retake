@@ -132,6 +132,7 @@ A normal or a binomial distribution.
 ```
 
 - Pick numbers where z has exactly 2 decimals, so a table and a calculator give the same answer.
+- A number from a table is rounded, so it takes `≈`: `P(z < 1.25) ≈ 0.8944`.
 - For everything else (two events, expected value, a confidence interval) use `value` with `compute`: `"0.1/0.4"`, or `"(75 - 1.96 · 6/√36, 75 + 1.96 · 6/√36)"`.
 - It can't work out t, chi-square or F probabilities. Use `none` for those, and say so.
 

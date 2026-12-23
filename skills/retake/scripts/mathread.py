@@ -50,6 +50,7 @@ def tokenize(text):
         raise MathError('this math is too long for one line')
     if re.search(r'[(⟨]\s*-?\d{1,3},\d{3}\s*[)⟩]', text):
         raise MathError(f'"{text}" could be a pair or a thousands comma: put a space after the comma in a pair')
+    text = text.replace('\\%', '%')
     text = ''.join(unicodedata.normalize('NFD', ch) if unicodedata.normalize('NFD', ch)[1:] in ('\u0304', '\u0302') else ch for ch in text)
     text = re.sub(r'_([A-Za-z0-9])', r'_{\1}', text.replace('′', "'").replace('’', "'"))
     text = re.sub(r"([A-Za-z])(?=[A-Za-z](?:'|[\u0304\u0302]))", r'\1 ', text)

@@ -33,7 +33,7 @@ WIDTH, INDENT = 492, 34
 LOOK = {
     'title': style('Sans-Bold', 19, 24), 'subtitle': style('Sans', 9.5, 13, GRAY), 'body': style('Body', 11.2, 15.5),
     'label': style('Sans-Bold', 9.8, 15.5, BLUE), 'number': style('Sans-Bold', 8.2, 15.5, GRAY), 'work': style('Body', 11.4, 16),
-    'why': style('Sans', 8.2, 11.8, SOFT), 'answer': style('Body-Bold', 11.4, 15.5, GREEN), 'watch': style('Sans', 8.4, 12, RUST),
+    'rule': style('Body', 10.8, 14.5, BLUE), 'why': style('Sans', 8.2, 11.8, SOFT), 'answer': style('Body-Bold', 11.4, 15.5, GREEN), 'watch': style('Sans', 8.4, 12, RUST),
     'heading': style('Sans-Bold', 8.6, 12, BLUE), 'foot': style('Sans', 8, 11.5, GRAY),
 }
 
@@ -163,9 +163,10 @@ def key_story(test, degrees, report):
     story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)]
     for n, p in enumerate(test['problems'], 1):
         head = [Heading(n, p.get('title') or f'Problem {n}'), Spacer(1, 6)]
-        lead = ' '.join(x for x in (p.get('lead'), p.get('note')) if x)
-        if lead:
-            head += [T(lead, 'body'), Spacer(1, 8)]
+        for text, look in ((p.get('lead'), 'body'), (p.get('note'), 'rule')):
+            if text:
+                head += [T(text, look), Spacer(1, 3)]
+        head.append(Spacer(1, 5))
         if p.get('figure'):
             head += [figures.make(p['figure'], degrees), Spacer(1, 8)]
         for k, part in enumerate(p['parts']):
@@ -186,10 +187,12 @@ def about_key(report):
         out.append(Spacer(1, 5))
     names = lambda *levels: ', '.join(p.name for p in report.parts if p.level in levels)
     total, solved = len(report.parts), report.count(C.FROM_PROBLEM)
+    true = sum(p.true for p in report.parts)
     lines = [f'A script worked out {solved} of the {total} answers from the problem itself and compared them with this key. '
-             f'It also found {sum(p.true for p in report.parts)} equations in the steps to be true.']
+             f'It also found {true} equations in the steps to be true.' if solved else f'A script found {true} equations in the steps to be true.']
     if report.count(C.FROM_SETUP):
-        lines.append(f'**Read the setup yourself:** {names(C.FROM_SETUP)}. The math was checked, but not how the problem was turned into math.')
+        lines.append(f'**Read the setup yourself:** {names(C.FROM_SETUP)}. The script got the same answers, but it started from math that was '
+                     'written for it, not from the words of the problem.')
     if report.count(C.WORKS):
         lines.append(f'**Works, but there could be another answer:** {names(C.WORKS)}.')
     if report.count(C.NOT_CHECKED):
