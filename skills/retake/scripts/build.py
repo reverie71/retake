@@ -27,14 +27,16 @@ import check as C
 import figures
 import typeset
 from mathread import MathError
-from typeset import BLUE, GRAY, GREEN, INK, LINE, RUST, SOFT, Text, line_up, style
+from typeset import BLUE, GRAY, GREEN, INK, LINE, RUST, Text, line_up, style
 
 WIDTH, INDENT = 492, 34
+WHY = colors.HexColor('#434d58')                                    # the reasons do the teaching, so they are easy to read
 LOOK = {
     'title': style('Sans-Bold', 19, 24), 'subtitle': style('Sans', 9.5, 13, GRAY), 'body': style('Body', 11.2, 15.5),
     'label': style('Sans-Bold', 9.8, 15.5, BLUE), 'number': style('Sans-Bold', 8.2, 15.5, GRAY), 'work': style('Body', 11.4, 16),
-    'rule': style('Body', 10.8, 14.5, BLUE), 'why': style('Sans', 8.2, 11.8, SOFT), 'answer': style('Body-Bold', 11.4, 15.5, GREEN), 'watch': style('Sans', 8.4, 12, RUST),
-    'heading': style('Sans-Bold', 8.6, 12, BLUE), 'mistake': style('Sans', 9, 13), 'foot': style('Sans', 8, 11.5, GRAY),
+    'rule': style('Body', 10.8, 14.5, BLUE), 'why': style('Sans', 8.8, 12.6, WHY), 'answer': style('Body-Bold', 11.4, 15.5, GREEN), 'watch': style('Sans', 8.8, 12.6, RUST),
+    'heading': style('Sans-Bold', 8.6, 12, BLUE), 'mistake': style('Sans', 9.2, 13.4), 'foot': style('Sans', 8.8, 12.6, WHY),
+    'quick': style('Body', 10.4, 14),
 }
 
 
@@ -78,8 +80,22 @@ class Heading(Flowable):
         c.line(0, 0, self.width, 0)
 
 
+class Mark(Flowable):
+    """Nothing on the page. It notes which page a part landed on, and how far down."""
+
+    def __init__(self, name, pages):
+        Flowable.__init__(self)
+        self.name, self.pages, self.width, self.height = name, pages, 0, 0
+
+    def wrap(self, *_):
+        return 0, 0
+
+    def draw(self):
+        self.pages.append((self.canv.getPageNumber(), self.name, self.canv.absolutePosition(0, 0)[1]))
+
+
 # ---------------------------------------------------------------- the test: its title and the problems, nothing else
-def test_story(test, degrees):
+def test_story(test, degrees, pages):
     story = [T(test['title'], 'title'), Spacer(1, 8)]
     if test.get('subtitle'):
         story[1:1] = [T(test['subtitle'], 'subtitle')]
@@ -99,15 +115,16 @@ def test_story(test, degrees):
             cell = [T(name + part['ask'], 'body')]
             if part.get('figure'):
                 cell += [Spacer(1, 5), figures.make(part['figure'], degrees, WIDTH / cols - 10)]
-            cells.append(cell + [Spacer(1, part.get('room', 60))])
+            cells.append(cell + [Spacer(1, part.get('room', 60)), Mark(C.label(n, k, len(parts)), pages)])
         if cols == 1:
             rows = [KeepTogether(c) for c in cells]
         else:
             rows = []
             for i in range(0, len(cells), cols):
-                line_up([(c[0], WIDTH / cols - 10) for c in cells[i:i + cols]])
-                row = cells[i:i + cols] + [''] * (cols - len(cells[i:i + cols]))
-                t = Table([row], colWidths=[WIDTH / cols] * cols, hAlign='LEFT')
+                row = cells[i:i + cols]
+                wide = [WIDTH / cols] * (len(row) - 1) + [WIDTH / cols * (cols - len(row) + 1)]      # the last part gets the rest of the line
+                line_up([(c[0], w - 10) for c, w in zip(row, wide)])
+                t = Table([row], colWidths=wide, hAlign='LEFT')
                 t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0),
                                        ('RIGHTPADDING', (0, 0), (-1, -1), 10), ('TOPPADDING', (0, 0), (-1, -1), 0),
                                        ('BOTTOMPADDING', (0, 0), (-1, -1), 0)]))
@@ -155,13 +172,26 @@ def key_part(name, part, degrees):
     if part.get('watch'):
         tail += [Spacer(1, 2), beside('', T('**Watch out:** ' + part['watch'], 'watch'))]
     tall = sum(x.wrap(WIDTH, 5000)[1] for x in head + rows + tail)
-    if tall < 340:                                                  # half a page
+    if tall < 250 or len(rows) < 4:                                 # a third of a page: a bigger block would leave too much of a page empty
         return [KeepTogether(head + rows + tail), Spacer(1, 13)]
-    return [KeepTogether(head + rows[:2])] + rows[2:-1] + [KeepTogether([rows[-1]] + tail), Spacer(1, 13)]
+    return [KeepTogether(head + rows[:2])] + rows[2:-2] + [KeepTogether(rows[-2:] + tail), Spacer(1, 13)]
+
+
+def quick_answers(test):
+    """Every answer on a few lines, to mark the test with."""
+    items = [(C.label(n, k, len(p['parts'])), part['answer']) for n, p in enumerate(test['problems'], 1) for k, part in enumerate(p['parts'])]
+    texts = [T(f'**{name}**  {answer}', 'quick') for name, answer in items]
+    widest = max(t['w'] for x in texts for t in x.tokens) + 40
+    cols = next((k for k in (3, 2) if widest < WIDTH / k and sum(x.natural_width() > WIDTH / k - 12 for x in texts) <= len(texts) / 4), 1)
+    rows = -(-len(texts) // cols)
+    table = Table([[texts[r + c * rows] if r + c * rows < len(texts) else '' for c in range(cols)] for r in range(rows)], colWidths=[WIDTH / cols] * cols, hAlign='LEFT')
+    table.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 12),
+                               ('TOPPADDING', (0, 0), (-1, -1), 1), ('BOTTOMPADDING', (0, 0), (-1, -1), 2)]))
+    return [Heading('✓', 'Quick answers'), Spacer(1, 6), table, Spacer(1, 14)]
 
 
 def key_story(test, degrees, report):
-    story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)]
+    story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)] + quick_answers(test)
     for n, p in enumerate(test['problems'], 1):
         head = [Heading(n, p.get('title') or f'Problem {n}'), Spacer(1, 6)]
         for text, look in ((p.get('lead'), 'body'), (p.get('note'), 'rule')):
@@ -176,25 +206,43 @@ def key_story(test, degrees, report):
                 blocks = [KeepTogether(head + blocks[0]._content)] + blocks[1:]
             story += blocks
         story.append(Spacer(1, 6))
-    return story + [KeepTogether(about_key(report))]
+    return story + about_key(report)
 
 
 def about_key(report):
-    """The last lines of the key: each mistake with the parts that practice it, then how much of the key a script checked."""
-    out = [Heading('✓', 'What this test practices' if report.misses else 'How this key was checked'), Spacer(1, 6)]
+    """The end of the key: each mistake with the right answer and the parts that practice it, then what the script did not check."""
+    blocks = []
     for m in report.misses:
-        out += [T(f'**{m["what"]}**' + (f' ({m["source"]})' if m['source'] else ''), 'mistake')]
+        out = [T(f'**{m["what"]}**', 'mistake')]
+        where = f'{m["source"]}: ' if m['source'] else ''
+        if m['original'] or where and m['wrote']:
+            out.append(T(where + (m['original'] or ''), 'foot'))
         if m['wrote']:
-            out.append(T(f'You wrote {m["wrote"]}', 'foot'))
-        out += [T('Practiced in ' + C.practiced(m), 'foot'), Spacer(1, 5)]
-    total, solved, setup, works, none = (len(report.parts), *(report.count(x) for x in (C.FROM_PROBLEM, C.FROM_SETUP, C.WORKS, C.NOT_CHECKED)))
-    said = [f'worked out {"all" if solved == total else f"{solved} of the"} {total} answers from the problems'] if solved else []
-    said += [f'checked {setup} {"more " if solved else ""}from a setup written for it'] if setup else []
-    said += [f'tried {works} {"more " if solved or setup else ""}in the problems, and they fit'] if works else []
-    lines = ['A script ' + (', '.join(said[:-1]) + (', and ' if len(said) > 2 else ' and ') if said[1:] else '') + said[-1] + '.'] if said else []
-    if none:
-        lines.append(f'Not checked by the script: {", ".join(p.name for p in report.parts if p.level == C.NOT_CHECKED)}.')
-    return out + [T(' '.join(lines), 'foot')]
+            out.append(T(f'You wrote: {m["wrote"]}', 'foot'))
+        if m['right']:
+            out.append(T(f'**Right answer:** {m["right"]}', 'foot'))
+        out.append(T(f'Practiced in {C.practiced(m)}.', 'foot'))
+        blocks.append(out + [Spacer(1, 9)])
+    head = [Heading('✓', 'What you missed, and where to practice it' if blocks else 'How this key was checked'), Spacer(1, 7)]
+    last = [T(line, 'foot') for line in what_was_checked(report)]
+    if not blocks:
+        return [KeepTogether(head + last)]
+    blocks = [head + blocks[0]] + blocks[1:]
+    blocks[-1] = blocks[-1] + last
+    return [KeepTogether(b) for b in blocks]
+
+
+def what_was_checked(report):
+    names = lambda level: [p.name for p in report.parts if p.level == level]
+    none, setup = names(C.NOT_CHECKED), names(C.FROM_SETUP)
+    out = ['A script worked out the answers in this key again and checked the equations in the steps.' if len(none) < len(report.parts) else
+           'The answers in this key were not checked by a script.']
+    if setup:
+        out.append('In the word problems it checked the math, but not how the words were turned into math.' if len(setup) > 4 else
+                   f'In {C.named(setup)} it checked the math, but not how the words were turned into math.')
+    if none and len(none) < len(report.parts):
+        out.append(f'It could not check {C.named(none)}.')
+    return [' '.join(out)]
 
 
 # ---------------------------------------------------------------- files
@@ -212,6 +260,20 @@ def write(path, title, story, draft):
     doc = SimpleDocTemplate(str(path), pagesize=(612, 792), leftMargin=54, rightMargin=54, topMargin=50, bottomMargin=50,
                             title=title, author='Retake', invariant=1)
     doc.build(story, onFirstPage=page, onLaterPages=page)
+    return doc.page
+
+
+def page_report(pages):
+    """Which parts are on which page of the test, and if the last page is nearly empty."""
+    on = {}
+    for page, name, y in pages:
+        on.setdefault(page, []).append((name, y))
+    last = max(on)
+    out = ['Pages of the test: ' + '; '.join(f'{page} has {C.named([name for name, _ in on[page]])}' for page in sorted(on))]
+    left = min(y for _, y in on[last]) - 50
+    if last > 1 and (len(on[last]) == 1 or left > 460):
+        out.append(f'Page {last} is mostly empty: take some "room" from the parts before it, or move a longer problem there')
+    return '\n'.join(out)
 
 
 def main():
@@ -232,14 +294,16 @@ def main():
         out = Path(args.out) if args.out else Path(args.test).resolve().parent
         out.mkdir(parents=True, exist_ok=True)
         name = re.sub(r'[^\w .()-]+', '', test['title']).strip() or 'Practice test'
-        files = [(out / f'{name}.pdf', test['title'], test_story(test, degrees)),
+        pages = []
+        files = [(out / f'{name}.pdf', test['title'], test_story(test, degrees, pages)),
                  (out / f'{name} - Answer Key.pdf', test['title'] + ': Answer Key', key_story(test, degrees, report))]
         for path, title, story in files:
-            write(path, title, story, not report.ok)
-            print(path)
+            count = write(path, title, story, not report.ok)
+            print(f'{path} ({count} page{"s" * (count != 1)})')
     except (C.BadTest, MathError, OSError) as err:
         print(f'The PDFs could not be made: {err}')
         return 2
+    print(page_report(pages))
     print(report.text().split('\n\n')[-1])
     if typeset.SHRUNK:
         print('Too wide, so it was made smaller (split it into two lines if it is hard to read): ' + ' | '.join(typeset.SHRUNK))

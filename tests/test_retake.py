@@ -259,15 +259,40 @@ class Checker(unittest.TestCase):
         self.assertFalse(report.ok)
 
     def test_contrast_parts_do_not_count_as_practice(self):
-        misses = [{'id': 'sign', 'what': 'Not flipping the sign', 'source': 'Quiz 1', 'wrote': '$x < 2$'}]
+        misses = [{'id': 'sign', 'what': 'Not flipping the sign', 'source': 'Quiz 1', 'wrote': '$x < 2$', 'right': '$x > 2$'}]
         report, _ = run(dict(GOOD['flip'], contrast='sign'), misses=misses)
         self.assertFalse(report.ok)
         both = {'title': 'x', 'misses': misses, 'problems': [{'parts': [dict(GOOD['flip'], aims='sign'), dict(GOOD['linear'], contrast='sign')]}]}
         report = C.check_test(both)
         self.assertTrue(report.ok, report.text())
-        self.assertIn('Not flipping the sign: 1a (and 1b, where the trap is not there)', report.text())
+        self.assertIn('Not flipping the sign: 1a. In 1b this mistake changes nothing: it is there to compare', report.text())
         with self.assertRaises(C.BadTest):
             run(dict(GOOD['flip'], contrast='sign', aims='sign'), misses=misses)
+
+    def test_the_right_answer_to_the_missed_problem_is_checked(self):
+        miss = {'id': 'sign', 'what': 'Not flipping the sign', 'source': 'Quiz 1, problem 2', 'original': 'Solve $-3x < 12$.', 'wrote': '$x < -4$', 'right': '$x > -4$',
+                'check': {'type': 'inequality', 'inequality': '-3x < 12'}}
+        aimed = dict(GOOD['flip'], aims='sign')
+        self.assertTrue(run(aimed, misses=[miss])[0].ok)
+        self.assertFalse(run(aimed, misses=[dict(miss, right='$x < -4$')])[0].ok)
+        self.assertFalse(run(aimed, misses=[{k: v for k, v in miss.items() if k not in ('right', 'check')}])[0].ok)
+        self.assertIn('was not checked', run(aimed, misses=[{k: v for k, v in miss.items() if k != 'check'}])[0].text())
+
+    def test_words_in_an_answer_are_never_called_checked(self):
+        p = dict(GOOD['linear'], answer='Line 2 is the first line that is wrong. The right answer is $x = -5$.')
+        self.assertIn('Read by hand', run(p)[0].text())
+        self.assertNotIn('Read by hand', run(GOOD['linear'])[0].text())
+
+    def test_the_same_answer_twice_in_a_row_is_noted(self):
+        two = lambda *names: C.check_test({'title': 'x', 'problems': [{'parts': [GOOD[n] for n in names]}]}).text()
+        self.assertIn('1a and 1b have the same answer', two('linear', 'linear'))
+        self.assertNotIn('same answer', two('linear', 'log', 'linear'))
+
+    def test_text_that_can_not_be_printed_is_found_before_building(self):
+        for where, text in [('note', 'A root gives $2 +$.'), ('lead', 'Solve for $x + $.')]:
+            with self.subTest(where), self.assertRaisesRegex(C.BadTest, f'problem 1: .*{where}'):
+                C.check_test({'title': 'x', 'problems': [{where: text, 'parts': [GOOD['linear']]}]})
+        self.assertTrue(C.check_test({'title': 'x', 'problems': [{'note': 'A square root gives a $±$.', 'parts': [GOOD['linear']]}]}).ok)
 
     def test_a_sketch_needs_a_drawing_in_the_key(self):
         p = part('Sketch $y = 2x$.', 'A line', {'type': 'none', 'why': 'asks for a sketch'})
@@ -363,6 +388,12 @@ class Commands(unittest.TestCase):
     def test_pdfs(self):
         done, made = self.call('build.py', EXAMPLE)
         self.assertEqual((done.returncode, made), (0, ['Quiz 3 Practice - Answer Key.pdf', 'Quiz 3 Practice.pdf']), done.stdout + done.stderr)
+
+    @unittest.skipUnless(reportlab, 'needs reportlab')
+    def test_it_says_which_page_each_part_is_on(self):
+        self.assertIn('2 has 4a, 4b and 4c', self.call('build.py', EXAMPLE)[0].stdout)
+        parts = [dict(copy.deepcopy(GOOD['linear']), room=300), dict(copy.deepcopy(GOOD['log']), room=300), copy.deepcopy(GOOD['flip'])]
+        self.assertIn('Page 2 is mostly empty', self.call('build.py', {'title': 'x', 'problems': [{'note': 'Do the same to both sides. "Both" means both.', 'parts': parts}]})[0].stdout)
 
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_no_pdfs_from_a_wrong_key(self):

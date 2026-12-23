@@ -298,8 +298,8 @@ def build(e, size, small=False):
         return out
     if t == 'frac':
         top, bottom = a
-        if top.tag == 'unary' and top.args[0] == '-':               # -1/2 has its minus in front of the bar
-            return beside(glyphs('−', 'Body', size), build(Expr('frac', top.args[1], bottom), size, small))
+        if top.tag == 'unary' and top.args[0] in '-±':              # -1/2 has its minus in front of the bar
+            return beside(glyphs('−' if top.args[0] == '-' else '±', 'Body', size), build(Expr('frac', top.args[1], bottom), size, small))
         inner = size * (.86 if small else 1)
         return fraction(build(unwrap(top), inner, small), build(unwrap(bottom), inner, small), size)
     if t == 'fact':
@@ -324,6 +324,8 @@ def build(e, size, small=False):
         out.add(word, (out.w - word.w) / 2)
         out.add(under, (out.w - under.w) / 2, -under.h - .14 * size)
         return beside(out, .2 * size, build(a[3], size, small))
+    if t == 'sum':
+        return beside(glyphs('∑', 'Size1', size), .1 * size, build(a[0], size, small))
     if t == 'int':
         body = build(a[3], size, small)
         big = size >= 10 and not small
@@ -380,6 +382,8 @@ def build(e, size, small=False):
 @functools.lru_cache(maxsize=4000)
 def math_box(text, size):
     s = text.strip()
+    if re.fullmatch('[-+·÷=<>≤≥≠≈±∓→]', s):                         # a sign by itself, like the ± in a sentence
+        return glyphs(s.replace('-', '−'), 'Body', size)
     if s[:1] in ('=', '≈', '<', '>', '≤', '≥'):                      # a line that goes on from the one above it
         return beside(glyphs(s[0], 'Body', size), .24 * size, build(parse(s[1:]), size))
     return build(parse(s), size)
@@ -445,6 +449,8 @@ class Text(Flowable):
                 box = math_box(piece[1:-1], self.math_size)
                 out.append(dict(math=piece[1:-1], box=box, w=box.w, h=box.h, d=box.d, space=False))
             else:
+                before = out[-1:] and not out[-1]['space']          # does a word or math stand right before this?
+                piece = re.sub(r'(^|[\s(\[])"' if not before else r'([\s(\[])"', r'\1“', piece).replace('"', '”')
                 for word in re.findall(r'\s+|\S+', piece):
                     word = word.replace('¤', '$')
                     font = look.fontName
@@ -466,7 +472,7 @@ class Text(Flowable):
                 line.pop()
             if line:
                 up, down = max(t['h'] for t in line), max(t['d'] for t in line)
-                self.lines.append((line, up, max(self.look.leading, up + down + (5 if down > .6 * self.look.fontSize else 3))))
+                self.lines.append((line, up, max(self.look.leading, up + down + (6 if down > .4 * self.look.fontSize else 3))))
             line, used = [], 0.
         groups = []                                                 # a formula and the comma after it stay together
         for tok in self.tokens:

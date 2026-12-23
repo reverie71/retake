@@ -32,14 +32,30 @@ For each mistake, make the parts different from each other:
 - one where it hides inside another topic from the same test
 - one where the usual shortcut fails, such as an extraneous answer that is positive
 
+## Make it hard to pass by luck
+
+Before you write the key, read the answers in a row and look for a pattern. Change the numbers when a student could get several parts right without knowing the rule:
+- The same thing always wins. If the maximum is always at the right end, put one at the left end.
+- A number hides the step. If the bottom of every integral becomes 0, nobody has to subtract it.
+- Every part has the same shape. For the chain rule, use a root or a fraction as well as a power, if the class has had them.
+- Two answers next to each other are the same, or a wrong answer in one part is the right answer in the next.
+- One part does the first step for the next one. Ask for the last thing only, at least once.
+
+Let the student decide what to do. If the method depends on one word, like "sample", have at least one part that describes the situation without that word: "10 apples picked at random from the harvest. Estimate the standard deviation of the whole harvest."
+
+In a full test, have at least one part that works backward, like finding $P(A ∩ B)$ from $P(A ∪ B)$. Keep a "find the mistake" problem away from the problem that practices the same thing.
+
+## The part without the trap
+
 Mix in a part where the trap is not there, when a student could pass by always doing the same thing. An example is one perfect square among differences of squares. Give that part `"contrast": "id"`, not `"aims": "id"`. It doesn't count as practice, because the mistake does no harm there.
 
-To tell them apart, do the part once with the mistake. Wrong answer: `aims`. Right answer: `contrast`.
+To tell them apart, do the part once with the mistake. Wrong answer: `aims`. Right answer: `contrast`. One part can aim at one mistake and be the contrast for another.
 
 ## Keep it fair
 
 - Match the class: its words, its notation, and whether a calculator is allowed.
 - Match how hard the graded work was. One or two parts can go a step past it, not all of them.
-- Don't use a method the class hasn't covered. If you aren't sure, ask.
-- Don't tell the student in the test which mistake a part is about. Bold on the deciding word, or three parts in a row with the same trick, tells them.
+- Don't use a method the class hasn't covered. With graded work, ask if you aren't sure. In a quick start, use the most common one and say so when you hand it over.
+- Use numbers that could be real in the situation.
+- Don't tell the student in the test which mistake a part is about. Bold on the deciding word tells them, and so does "find all the times" when the mistake is stopping at one. With more than one mistake, don't put three parts with the same trick in a row.
 - In a full test, the last problem mixes the mistakes, so the student has to notice which one is coming.

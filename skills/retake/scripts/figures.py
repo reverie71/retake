@@ -167,20 +167,28 @@ class Plane(Drawing):
         Flowable.__init__(self)
         self.f, self.degrees = f, degrees
         (self.x0, self.x1), (self.y0, self.y1) = f.get('x', [-6, 6]), f.get('y', [-6, 6])
-        if not (self.x0 < self.x1 and self.y0 < self.y1 and self.x1 - self.x0 <= 60 and self.y1 - self.y0 <= 60):
-            raise MathError('the x and y ranges of a plane go from low to high, at most 60 apart')
+        self.loose = f.get('size')                                  # [width, height]: x and y are stretched to fit, with no squares
+        if not (self.x0 < self.x1 and self.y0 < self.y1) or not self.loose and (self.x1 - self.x0 > 60 or self.y1 - self.y0 > 60):
+            raise MathError('the x and y ranges of a plane go from low to high, at most 60 apart (or give it a "size", like [220, 130])')
         self.cell = f.get('cell', min(17, 230 / (self.x1 - self.x0), 200 / (self.y1 - self.y0)))
+        self.across = self.loose[0] / (self.x1 - self.x0) if self.loose else self.cell
+        self.up = self.loose[1] / (self.y1 - self.y0) if self.loose else self.cell
         self.pad = 13
-        self.width = (self.x1 - self.x0) * self.cell + 2 * self.pad
-        self.height = (self.y1 - self.y0) * self.cell + 2 * self.pad + (14 if f.get('title') else 0)
+        self.width = (self.x1 - self.x0) * self.across + 2 * self.pad
+        self.height = (self.y1 - self.y0) * self.up + 2 * self.pad + (14 if f.get('title') else 0)
 
     def at(self, x, y):
-        return self.pad + (x - self.x0) * self.cell, self.pad + (y - self.y0) * self.cell
+        return self.pad + (x - self.x0) * self.across, self.pad + (y - self.y0) * self.up
+
+    @staticmethod
+    def every(one):
+        """Label every 1, 2, 5, 10, 20, ... so that the numbers don't touch, when a step of 1 is this wide."""
+        return next(k * 10 ** p for p in range(9) for k in (1, 2, 5) if k * 10 ** p * one >= 15)
 
     def draw(self):
         c, f = self.canv, self.f
         c.saveState()
-        if f.get('grid', True):
+        if f.get('grid', not self.loose):
             c.setStrokeColor(GRID)
             c.setLineWidth(.5)
             for x in range(math.ceil(self.x0), math.floor(self.x1) + 1):
@@ -200,32 +208,33 @@ class Plane(Drawing):
                 c.line(*self.at(0, self.y0), *self.at(0, self.y1))
                 x, y = self.at(0, self.y1)
                 self.words(x + 2, y + 3.5, up, look, 7.5 if f.get('complex') else 9.5, GRAY)
-            if f.get('numbers', self.cell >= 9):
-                every = 1 if self.cell >= 15 else 2 if self.cell >= 9 else 5
+            if f.get('numbers', self.loose or self.cell >= 9):
+                every, tall = (self.every(self.across), self.every(self.up)) if self.loose else (1 if self.cell >= 15 else 2 if self.cell >= 9 else 5,) * 2
                 for x in range(math.ceil(self.x0), math.floor(self.x1) + 1):
                     if x and x % every == 0 and self.y0 <= 0 <= self.y1:
                         px, py = self.at(x, 0)
                         self.words(px, py - 7.6, str(x).replace('-', '−'), 'Sans', 5.6, GRAY, True)
                 for y in range(math.ceil(self.y0), math.floor(self.y1) + 1):
-                    if y and y % every == 0 and self.x0 <= 0 <= self.x1:
+                    if y and y % tall == 0 and self.x0 <= 0 <= self.x1:
                         px, py = self.at(0, y)
                         c.setFont('Sans', 5.6)
                         c.setFillColor(GRAY)
                         c.drawRightString(px - 2.6, py - 2, str(y).replace('-', '−'))
         c.saveState()
         clip = c.beginPath()
-        clip.rect(*self.at(self.x0, self.y0), (self.x1 - self.x0) * self.cell, (self.y1 - self.y0) * self.cell)
+        clip.rect(*self.at(self.x0, self.y0), (self.x1 - self.x0) * self.across, (self.y1 - self.y0) * self.up)
         c.clipPath(clip, stroke=0, fill=0)
         c.setLineJoin(1)
+        w = World(degrees=self.degrees)
         for k, cv in enumerate(f.get('curves', [])):
             c.setStrokeColor(color_of(cv, k))
             c.setLineWidth(1.6)
-            for piece in branches(cv, self.degrees, self.x0, self.x1, 1200, False):
+            low, high = (cv.get(k, v) if isinstance(cv, dict) else v for k, v in (('from', self.x0), ('to', self.x1)))
+            for piece in branches(cv, self.degrees, number(low, w), number(high, w), 1200, False):
                 self.path([self.at(x, y) for x, y in piece])
         c.restoreState()
         for k, a in enumerate(f.get('arrows', [])):
             self.arrow(a, color_of(a, k + 1))
-        w = World(degrees=self.degrees)
         for p in f.get('points', []):
             x, y = self.at(*(number(v, w) for v in p['at']))
             c.setFillColor(NAMED[p.get('color', 'blue')])
@@ -364,21 +373,75 @@ class Normal(Drawing):
             if first < v < last:
                 c.line(X(v), self.under, X(v), Y(v))
                 self.words(X(v), self.under - 21, name.replace('-', '−'), size=8, color=RUST, center=True)
+        if self.f.get('area') and self.parts:                       # how big the shaded part is, beside the curve
+            lo, hi = self.parts[0]
+            lo, hi = max(lo, first), min(hi, last)
+            mid = (lo + hi) / 2
+            if hi - lo > 1.6 * self.sd:                             # inside, as close to the tall middle as it fits
+                mid = min(max(self.mean, lo + .7 * self.sd), hi - .7 * self.sd)
+            text = str(self.f['area'])
+            if hi - lo > 1.6 * self.sd and Y(mid) - self.under > 24:
+                self.words(X(mid), self.under + 9, text, size=8.6, color=NAMED['blue'], center=True)
+            else:
+                side_x = min(self.width - 18, X(mid) + 12) if mid > self.mean else max(18, X(mid) - 12)
+                self.words(side_x, Y(mid) + 12, text, size=8.6, color=NAMED['blue'], center=True)
         if self.f.get('title'):
             self.words(self.width / 2, self.height - 10, self.f['title'], size=9.5, center=True)
         c.restoreState()
 
 
 def table(f):
-    look = style('Body', 9.4, 12.5)
-    rows = [[Text(str(x), look, center=True) for x in r] for r in f['rows']]
-    wide = max(t.natural_width() for r in rows for t in r) + 14
-    t = Table(rows, colWidths=[max(30, wide)] * len(rows[0]), hAlign='LEFT')
-    t.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), .6, GRAY), ('BACKGROUND', (0, 0), (-1, 0), PALE),
+    """Rows of cells. With "header": false the first row is a row like the others, as in the lines of someone's work."""
+    look, header = style('Body', 9.4, 12.5), f.get('header', True)
+    rows = [[Text(str(x), look, center=header) for x in r] for r in f['rows']]
+    if header:
+        wide = [max(t.natural_width() for r in rows for t in r) + 14] * len(rows[0])
+    else:
+        wide = [max(t.natural_width() for t in col) + 14 for col in zip(*rows)]
+    t = Table(rows, colWidths=[max(30, w) for w in wide], hAlign='LEFT')
+    t.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), .6, GRAY), *([('BACKGROUND', (0, 0), (-1, 0), PALE)] if header else []),
                            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('TOPPADDING', (0, 0), (-1, -1), 3),
-                           ('BOTTOMPADDING', (0, 0), (-1, -1), 3), ('LEFTPADDING', (0, 0), (-1, -1), 3),
+                           ('BOTTOMPADDING', (0, 0), (-1, -1), 3), ('LEFTPADDING', (0, 0), (-1, -1), 3 if header else 7),
                            ('RIGHTPADDING', (0, 0), (-1, -1), 3)]))
     return t
+
+
+class Venn(Drawing):
+    """Two circles that overlap: {"type": "venn", "names": ["Sport", "Music"], "only": ["12", "8"], "both": "6", "neither": "14"}"""
+
+    def __init__(self, f):
+        Flowable.__init__(self)
+        if len(f.get('names', [])) != 2:
+            raise MathError('a venn figure needs two "names"')
+        self.f, self.width, self.height = f, f.get('size', 210), f.get('size', 210) * .62
+
+    def draw(self):
+        c, f, w, h = self.canv, self.f, self.width, self.height
+        r, y = h * .36, h * .47
+        left, right = w / 2 - r * .62, w / 2 + r * .62
+        c.saveState()
+        c.setFillColor(SHADE)
+        for one, other in ((left, right), (right, left)) if f.get('shade', 'both') == 'either' else ():
+            c.circle(one, y, r, stroke=0, fill=1)
+        if f.get('shade', 'both') == 'both':
+            c.saveState()
+            clip = c.beginPath()
+            clip.circle(left, y, r)
+            c.clipPath(clip, stroke=0, fill=0)
+            c.circle(right, y, r, stroke=0, fill=1)
+            c.restoreState()
+        c.setStrokeColor(GRAY)
+        c.setLineWidth(.8)
+        c.rect(.5, .5, w - 1, h - 1)
+        c.setLineWidth(1.4)
+        for x, name, col in ((left, f['names'][0], 'blue'), (right, f['names'][1], 'green')):
+            c.setStrokeColor(NAMED[col])
+            c.circle(x, y, r)
+            self.words(x + (-1 if x == left else 1) * r * .45, y + r + 4, str(name), color=NAMED[col], center=True)
+        only = [str(v) for v in f.get('only', ['', ''])]
+        for x, text in ((left - r * .5, only[0]), (right + r * .5, only[1]), (w / 2, str(f.get('both', ''))), (w - 16, str(f.get('neither', '')))):
+            self.words(x, y - 3 if x != w - 16 else 7, text, 'Sans', 9.5, center=True)
+        c.restoreState()
 
 
 def make(f, degrees, width=492):
@@ -391,6 +454,8 @@ def make(f, degrees, width=492):
         return Normal(f, degrees)
     if kind == 'table':
         return table(f)
+    if kind == 'venn':
+        return Venn(f)
     if kind == 'row':
         gap, per_line = f.get('gap', 14), min(len(f['figures']), f.get('per_line', 4))
         room = (width - gap * (per_line - 1)) / per_line
@@ -402,4 +467,4 @@ def make(f, degrees, width=492):
                 x = dict(x, cell=min(17, (room - 26) / (x['x'][1] - x['x'][0])))
             fitted.append(make(x, degrees, width))
         return Row(fitted, gap, width)
-    raise MathError(f'"{kind}" is not a figure (use polar, plane, normal, row or table)')
+    raise MathError(f'"{kind}" is not a figure (use polar, plane, normal, venn, row or table)')

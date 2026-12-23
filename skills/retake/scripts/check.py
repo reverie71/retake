@@ -123,6 +123,7 @@ class Part:
     def __init__(self, name):
         self.name, self.level, self.how = name, NOT_CHECKED, []
         self.wrong, self.true, self.unchecked = [], 0, []
+        self.words = False                                          # does the answer say something in words, too?
 
     def fail(self, message):
         if message not in self.wrong:
@@ -158,6 +159,8 @@ class Report:
             out += [f'  {m["what"]}: {practiced(m) or "nowhere"}' for m in self.misses]
         out += ['', f'Answers: {self.count(FROM_PROBLEM)} worked out from the problem, {self.count(FROM_SETUP)} checked from a '
                     f'setup, {self.count(WORKS)} tried in the problem, {self.count(NOT_CHECKED)} not checked']
+        if any(p.words for p in self.parts):
+            out.append(f'Read by hand, because only the math in these answers was checked and not their words: {named([p.name for p in self.parts if p.words])}')
         skipped = [(p.name, *u) for p in self.parts for u in p.unchecked]
         out.append(f'Equations in the key: {sum(p.true for p in self.parts)} true, {len(skipped)} not checked')
         out += [f'  {name} {where}: {math}   ({why})' for name, where, math, why in skipped]
@@ -169,8 +172,18 @@ class Report:
 
 
 def practiced(miss):
-    """1a, 2b (and 2c, where the mistake does no harm)"""
-    return ', '.join(miss['parts']) + (f' (and {", ".join(miss["contrast"])}, where the trap is not there)' if miss['contrast'] else '')
+    """1a and 2b. In 2c this mistake changes nothing: it is there to compare."""
+    if not miss['parts']:
+        return ''
+    out = named(miss['parts'])
+    if miss['contrast']:
+        out += f'. In {named(miss["contrast"])} this mistake changes nothing: {"they are" if miss["contrast"][1:] else "it is"} there to compare'
+    return out
+
+
+def named(parts):
+    """1a, 2b and 3"""
+    return ', '.join(parts[:-1]) + (' and ' if parts[1:] else '') + parts[-1]
 
 
 # ---------------------------------------------------------------- is the file written the right way?
@@ -206,25 +219,47 @@ def validate(test):
                                                                if need == 'check' else ''))
             for s in part['steps']:
                 known(s, 'step', f'{name}, a step')
-            for c in as_list(part['check']):
-                if not isinstance(c, dict) or c.get('type') not in CHECKS:
-                    raise BadTest(f'{name}: the check type should be one of {", ".join(sorted(CHECKS))}')
-                allowed = CHECKS[c['type']].split() + ['type', 'answer']
-                extra = sorted(set(c) - set(allowed))
-                if extra:
-                    raise BadTest(f'{name}: "{extra[0]}" is not something a {c["type"]} check can have (allowed: {", ".join(allowed)})')
-                bad = set(as_list(c.get('form'))) - FORMS
-                if bad:
-                    raise BadTest(f'{name}: "{sorted(bad)[0]}" is not a form (allowed: {", ".join(sorted(FORMS))})')
+            known_check(part['check'], name)
             for key in ('aims', 'contrast'):
                 for a in as_list(part.get(key)):
                     if a not in ids:
                         raise BadTest(f'{name} has "{a}" in "{key}", which is not the id of a miss')
             if set(as_list(part.get('aims'))) & set(as_list(part.get('contrast'))):
                 raise BadTest(f'{name}: the same miss is in "aims" and in "contrast". It is "aims" when the mistake gives a wrong answer here')
-            for where, text in [('ask', part['ask']), ('answer', part['answer']), ('watch', part.get('watch'))]:
-                if (text or '').replace('\\$', '').count('$') % 2:
-                    raise BadTest(f'{name}: a $ is not closed in the {where} (a price is written \\\\$5 in the file)')
+            for where in ('ask', 'answer', 'watch'):
+                readable(part.get(where), name, where)
+        for where in ('lead', 'note'):
+            readable(p.get(where), f'problem {n}', where)
+    for m in test.get('misses', []):
+        for where in ('what', 'original', 'wrote', 'right'):
+            readable(m.get(where), f'the miss "{m["id"]}"', where)
+        if m.get('check') and not m.get('right'):
+            raise BadTest(f'the miss "{m["id"]}" has a check, but no "right" for it to look at')
+        known_check(m.get('check'), f'the miss "{m["id"]}"')
+
+
+def known_check(check, name):
+    for c in as_list(check):
+        if not isinstance(c, dict) or c.get('type') not in CHECKS:
+            raise BadTest(f'{name}: the check type should be one of {", ".join(sorted(CHECKS))}')
+        allowed = CHECKS[c['type']].split() + ['type', 'answer']
+        extra = sorted(set(c) - set(allowed))
+        if extra:
+            raise BadTest(f'{name}: "{extra[0]}" is not something a {c["type"]} check can have (allowed: {", ".join(allowed)})')
+        bad = set(as_list(c.get('form'))) - FORMS
+        if bad:
+            raise BadTest(f'{name}: "{sorted(bad)[0]}" is not a form (allowed: {", ".join(sorted(FORMS))})')
+
+
+def readable(text, name, where):
+    """Can the math in this text be read? It has to be, to print it."""
+    if (text or '').replace('\\$', '').count('$') % 2:
+        raise BadTest(f'{name}: a $ is not closed in the {where} (a price is written \\\\$5 in the file)')
+    for s, _, _ in sentence_math(text):
+        try:
+            parse(s.strip().lstrip('=≈<>≤≥'))
+        except MathError as err:
+            raise BadTest(f'{name}: can\'t read "${s}$" in the {where}: {err}')
 
 
 # ---------------------------------------------------------------- one part
@@ -282,6 +317,7 @@ class PartCheck(Calculus, Stats):
                 self.out.fail(f'the {c["type"]} check has no value for {err}')
             except M.UNDEFINED as err:
                 self.out.fail(f'the {c["type"]} check could not run: {err or "it divides by zero or leaves the real numbers"}')
+        self.out.words = len(re.findall(r"[A-Za-z']{2,}", re.sub(r'\$[^$]*\$', ' ', self.part['answer']))) > 5      # "Line 2 is the first wrong line"
         order = [NOT_CHECKED, FROM_SETUP, WORKS, FROM_PROBLEM]
         self.out.level = min(self.levels, key=order.index) if self.levels else NOT_CHECKED
         if any(x != NOT_CHECKED for x in self.levels) and NOT_CHECKED in self.levels:
@@ -1491,7 +1527,8 @@ def check_test(test, avoid=()):
                     pass
     for m in test.get('misses', []):
         aims = parts_for[m['id'], 'aims']
-        report.misses.append({'id': m['id'], 'what': m['what'], 'source': m.get('source'), 'wrote': m.get('wrote'), 'parts': aims, 'contrast': parts_for[m['id'], 'contrast']})
+        report.misses.append({**{k: m.get(k) for k in ('id', 'what', 'source', 'original', 'wrote', 'right')}, 'parts': aims, 'contrast': parts_for[m['id'], 'contrast']})
+        check_right(m, report, degrees)
         if not aims:
             report.wrong.append(f'nothing in the test practices "{m["what"]}"')
         elif len(aims) == 1:
@@ -1505,9 +1542,37 @@ def check_test(test, avoid=()):
             continue
         if len(key.split()) >= 6 and key in asked:
             report.wrong.append(f'{asked[key]} reuses "{s}" from {where}: change the numbers')
+    same_answers(test, report)
     if any(p.get('note') for p in test['problems']):
         report.notes.append('the short rules at the top of each key section ("note") are not checked by the script')
     return report
+
+
+def check_right(miss, report, degrees):
+    """The key prints the right answer to the problem that was missed, so it gets checked like any other answer."""
+    source = miss.get('source') or f'the problem behind "{miss["what"]}"'
+    if miss.get('wrote') and not miss.get('right'):
+        report.wrong.append(f'the key shows what was written in {source}, but not the right answer: add "right"')
+    elif miss.get('right') and not miss.get('check'):
+        report.notes.append(f'the right answer to {source} was not checked: add a "check" to the miss, or work it twice')
+    elif miss.get('right'):
+        part = {'ask': miss.get('original') or '', 'answer': miss['right'], 'steps': [], 'check': miss['check']}
+        report.wrong += [f'the right answer to {source}: {w}' for w in PartCheck(source, part, {}, degrees).run().wrong]
+
+
+def same_answers(test, report):
+    """Two answers in a row that are the same make a student doubt a right answer, or guess the next one."""
+    last = None
+    for n, problem in enumerate(test['problems'], 1):
+        for k, part in enumerate(problem['parts']):
+            try:
+                now = [plain(s) for s in spans(part['answer'])]
+            except MathError:
+                now = []
+            name = label(n, k, len(problem['parts']))
+            if now and last and now == last[1]:
+                report.notes.append(f'{last[0]} and {name} have the same answer: change the numbers in one, unless that is the point')
+            last = name, now
 
 
 def load(path):

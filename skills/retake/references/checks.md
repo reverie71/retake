@@ -34,6 +34,7 @@ Finds every solution of an equation and compares. It catches missing, extra and 
 ```
 
 - `for`: the letter, if it isn't x. `rejected`: answers the key throws out. `given`: values of other letters, like `"a = 3"`.
+- When the situation rules out a solution, like a time before 0, give both: `"interval": [0, 50], "rejected": "-1"`. The steps can then still say `t = 4` or `t = -1`. If the time has no end, pick one that is big enough.
 - It looks from -50 to 50, or further when the answer is bigger. The end of an `interval` is left out unless `"include_end": true`.
 - Write each solution as `$x = ...$`.
 
@@ -73,7 +74,7 @@ One number. Use `expression` for math that is printed in the problem, and `compu
 {"ask": "A \\$40 shirt is 15% off. What is the sale price?", "answer": "$34$ dollars", "check": {"type": "value", "compute": "40 - 0.15(40)"}}
 ```
 
-- `round`: how many decimal places the answer should have. `form` works here too.
+- `round`: how many decimal places the answer should have. `0` is a whole number. `form` works here too.
 
 ## find
 Works out things from functions, vectors, points or complex numbers that the problem gives.
@@ -132,6 +133,7 @@ Match equations to graphs titled A, B, C in a `row` figure. The answer is writte
 
 Every equation in `work`, `why`, `note` and `answer` is checked too.
 - In an equation, each step has to be true for every solution. If a step is about one case, add `"only": ["3"]`.
+- In a `why`, "either $x - 3 = 0$ or $x + 2 = 0$" is read as two cases, and "at $x = 4$" as a place. A place that isn't a solution is listed as not checked.
 - In an inequality, each step has to be true for the same numbers as the problem.
 - `m = 4` gives m a value for the lines after it.
 - A wrong equation can appear only in `watch`.
@@ -142,4 +144,5 @@ Every equation in `work`, `why`, `note` and `answer` is checked too.
 1. Work the problem again without looking at the key.
 2. If the key was wrong, fix the key, its steps and its `watch`.
 3. If the check was wrong, fix the check so it matches the problem. Never edit it just to match the answer.
-4. If the math is right and the script still disagrees, use `none`, and say why.
+4. If the math is right, write the same thing another way: one equation per line, words outside the `$ $`, or `≈` for a rounded number.
+5. If it still disagrees, use `none`, and say why.

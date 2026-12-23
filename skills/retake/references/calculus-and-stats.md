@@ -93,6 +93,12 @@ Use `fits`. The answer is a function.
 {"ask": "Solve $dy/dx = 2xy$ with $y(0) = 3$.", "answer": "$y = 3e^{x^{2}}$", "check": {"type": "fits", "equations": ["dy/dx = 2xy", "y(0) = 3"]}}
 ```
 
+When the question asks for a number at the end, like "how high is it at $t = 3$?", use `value` with the change added to the start.
+
+```json
+{"ask": "A drone's height changes at $h'(t) = 6t - 4$ meters per second. At $t = 1$ it is $5$ meters high. How high is it at $t = 3$?", "answer": "$21$ meters", "steps": [{"work": "h(t) = ∫ (6t - 4) dt = 3t^{2} - 4t + C"}, {"work": ["h(1) = 3 - 4 + C = 5", "C = 6"]}, {"work": "h(3) = 3(3)^{2} - 4(3) + 6 = 21"}], "check": {"type": "value", "compute": "5 + ∫_{1}^{3} (6t - 4) dt"}}
+```
+
 ## rates
 Related rates. Give the equations between the letters, and what is known at that moment.
 
@@ -118,16 +124,20 @@ Works from the data.
 - `find` for `x` and `y`: `slope`, `intercept`, `correlation`. For `["slope", "intercept"]` the answer can also be the whole line: `$ŷ = 1.4x + 0.5$`.
 - Q1 and Q3 leave the middle number out, like a TI-84. Outliers are more than 1.5 IQRs away. If the class does it another way, use `value` with `compute`.
 - Say in the problem whether the data is a sample or a population.
-- For a standard deviation, the key shows each square, not only their sum.
+- For a standard deviation, the key shows each square, not only their sum. The formula is `s = √((Σ(x - x̄)^{2})/(n - 1))`.
+- Say why a sample divides by n - 1: its numbers are closer to their own mean than to the real one, so dividing by n comes out too small.
 
 ## probability
-A normal or a binomial distribution.
+A normal distribution, a binomial one, or events like A and B.
 
 ```json
 {"ask": "Scores are normal with mean $75$ and standard deviation $8$. What part of the scores is below $87$?", "answer": "$0.9332$", "check": {"type": "probability", "mean": 75, "sd": 8, "find": "P(X < 87)", "round": 4}}
 ```
 ```json
 {"ask": "Scores are normal with mean 500 and standard deviation 100. What score is at the 90th percentile?", "answer": "$x ≈ 628$", "check": {"type": "probability", "mean": 500, "sd": 100, "where": "P(X < x) = 0.9", "round": 0}}
+```
+```json
+{"ask": "$P(A) = 0.5$, $P(B) = 0.4$ and $P(A ∪ B) = 0.7$. Find $P(A ∩ B)$.", "answer": "$0.2$", "check": {"type": "probability", "given": ["P(A) = 0.5", "P(B) = 0.4", "P(A ∪ B) = 0.7"], "find": "P(A ∩ B)"}}
 ```
 ```json
 {"ask": "A fair coin is flipped $5$ times. Find the probability of exactly $3$ heads.", "answer": "$5/16$", "check": {"type": "probability", "n": 5, "p": 0.5, "find": "P(X = 3)"}}
@@ -137,7 +147,8 @@ A normal or a binomial distribution.
 - In a binomial problem, the first step says what n, k and p are.
 - Pick numbers where z has exactly 2 decimals, so a table and a calculator give the same answer.
 - A number from a table is rounded, so it takes `≈`: `P(z < 1.25) ≈ 0.8944`.
-- For everything else (two events, expected value, a confidence interval) use `value` with `compute`: `"0.1/0.4"`, or `"(75 - 1.96 · 6/√36, 75 + 1.96 · 6/√36)"`.
+- For events, `find` can be `P(A ∪ B)`, `P(A | B)`, `P(not A ∩ B)` and so on, with up to four events. Add `"independent": true` when the problem says so.
+- For everything else (counting people in a table, expected value, a confidence interval) use `value` with `compute`: `"0.1/0.4"`, or `"(75 - 1.96 · 6/√36, 75 + 1.96 · 6/√36)"`.
 - It can't work out t, chi-square or F probabilities. Use `none` for those, and say so.
 
 # Steps in calculus
