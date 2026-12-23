@@ -1,10 +1,10 @@
 # Retake
 
-Practice tests aimed at the math you actually get wrong, with an answer key that a script checks.
+Type one sentence about the math you keep getting wrong, or give it a graded quiz. You get a new practice test aimed at those mistakes, with an answer key that a script checks.
 
 ![A missed quiz problem, a new problem like it, and the checked answer key](examples/picture.png)
 
-Tell it what you keep getting wrong, or give it photos or PDFs of your graded quizzes. It makes two PDFs: a new practice test with points, and a short key. The first page of the key has all the answers, to mark your test with, and what you missed on the quiz. After that, every problem is worked out.
+One sentence is enough, like "I keep messing up negatives when factoring". With a graded quiz, as a photo or a PDF, it finds the mistakes for you. Either way it makes two PDFs: a new practice test with points, and a short key. The first page of the key has all the answers, to mark your test with, and what you missed on the quiz. After that, every problem is worked out.
 
 Retake is a skill for AI agents. It uses the open [Agent Skills](https://agentskills.io) format, so it should work in any agent that supports skills and can run Python, like Claude, Codex or Cursor. It has been tested in Claude Code and the Claude app.
 
@@ -29,15 +29,15 @@ npx skills add reverie71/retake
 
 ## Try it
 
-Say what goes wrong:
+Type one sentence:
 
 > Use Retake. I keep messing up negatives when factoring.
 
-Or attach your graded work:
+Or attach a graded quiz, as photos or a PDF:
 
 > Use Retake on these quizzes. The final is on Friday.
 
-It reads your graded work, lists what you missed, asks if the list is right, and then writes new problems for each one.
+With a graded quiz, it lists what you missed, asks if the list is right, and then writes new problems for each one.
 
 You need Python 3.9 or newer. The PDFs also need `reportlab`, and your agent will ask before installing it.
 

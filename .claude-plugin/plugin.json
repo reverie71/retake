@@ -1,7 +1,7 @@
 {
   "name": "retake",
   "version": "0.1.0",
-  "description": "Practice tests aimed at the math you actually get wrong, with an answer key that a script checks.",
+  "description": "Type one sentence about the math you keep getting wrong, or give it a graded quiz. You get a new practice test aimed at those mistakes, with an answer key that a script checks.",
   "author": {
     "name": "reverie71"
   },
