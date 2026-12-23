@@ -41,7 +41,10 @@ If the work is a test or quiz that has not been handed back yet, or one the stud
 
 1. Look at every page of the graded work. Convert HEIC photos first (on a Mac: `sips -s format jpeg IN.heic --out OUT.jpg`). If a page can't be read, say which one and ask for a better photo.
 2. For each place that lost points, work the problem yourself, then find the first line where the student's work goes wrong. Name it the way `aiming.md` says.
-3. Work the problems that got full points too, every table cell and graph included. Teachers miss things. When something is wrong and nobody marked it, zoom in on the photo to be sure, then put it on the list as "not marked".
+3. Work the problems that got full points too, since teachers miss things. List something nobody marked only when the method or the idea is wrong, like an arrow drawn in the wrong direction, and write "not marked" next to it.
+   - In a sketch, compare how steep and how long each labeled line is with what was given. $2v$ has to be parallel to $v$ and twice as long. You can see that without the arrowheads, so an unclear one is no reason to skip it. A bit off by hand is fine.
+   - Leave rounding out completely, unless it lost points: not on the list, not in the message, not in the key, and no problems aimed at it. A teacher's note about rounding that cost nothing doesn't count.
+   - Do the same with one digit or sign that may be handwriting or a copying slip, when the rest of the work shows they know it.
 4. Keep the problem, the line they wrote and the right answer, for `original`, `wrote` and `right` in the file. The key starts with all three, so the student can correct the old quiz too.
 5. Show a short list: the problem, what went wrong, and how sure you are. Separate slips from things they don't know how to do yet. If a topic came up only once you can't tell, so say that and treat it as something they don't know yet.
 6. Ask once: is this list right, and is there anything on the next test that isn't here? Use the AskUserQuestion tool if you have it. Wait for the answer.
