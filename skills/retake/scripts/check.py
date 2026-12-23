@@ -100,6 +100,17 @@ def work_lines(step):
     return out
 
 
+def cells(cell):
+    """The math in one cell of a table: all of it, or what stands between $ and $. "Line 1" has none."""
+    out = []
+    for s in spans(str(cell)) or [str(cell)]:
+        try:
+            out.append(plain(s))
+        except MathError:
+            pass
+    return out
+
+
 def label(p, k, count):
     """1 for a problem with one part, else 1a, 1b, ..."""
     return str(p) if count == 1 else f'{p}{"abcdefghijklmnopqrstuvwxyz"[k]}'
@@ -160,7 +171,7 @@ class Report:
         out += ['', f'Answers: {self.count(FROM_PROBLEM)} worked out from the problem, {self.count(FROM_SETUP)} checked from a '
                     f'setup, {self.count(WORKS)} tried in the problem, {self.count(NOT_CHECKED)} not checked']
         if any(p.words for p in self.parts):
-            out.append(f'Read by hand, because only the math in these answers was checked and not their words: {named([p.name for p in self.parts if p.words])}')
+            out.append(f'Read by hand: the words in the answer of {named([p.name for p in self.parts if p.words])}. Only the math in them was checked')
         skipped = [(p.name, *u) for p in self.parts for u in p.unchecked]
         out.append(f'Equations in the key: {sum(p.true for p in self.parts)} true, {len(skipped)} not checked')
         out += [f'  {name} {where}: {math}   ({why})' for name, where, math, why in skipped]
@@ -177,7 +188,8 @@ def practiced(miss):
         return ''
     out = named(miss['parts'])
     if miss['contrast']:
-        out += f'. In {named(miss["contrast"])} this mistake changes nothing: {"they are" if miss["contrast"][1:] else "it is"} there to compare'
+        many = miss['contrast'][1:]
+        out += f'. {named(miss["contrast"])} {"are" if many else "is"} there to compare: the answer{"s" if many else ""} there come{"" if many else "s"} out right even with this mistake'
     return out
 
 
@@ -229,7 +241,8 @@ def validate(test):
             for where in ('ask', 'answer', 'watch'):
                 readable(part.get(where), name, where)
         for where in ('lead', 'note'):
-            readable(p.get(where), f'problem {n}', where)
+            for text in as_list(p.get(where)):
+                readable(text, f'problem {n}', where)
     for m in test.get('misses', []):
         for where in ('what', 'original', 'wrote', 'right'):
             readable(m.get(where), f'the miss "{m["id"]}"', where)
@@ -322,6 +335,9 @@ class PartCheck(Calculus, Stats):
         self.out.level = min(self.levels, key=order.index) if self.levels else NOT_CHECKED
         if any(x != NOT_CHECKED for x in self.levels) and NOT_CHECKED in self.levels:
             self.say('only part of the answer was checked')
+        if len(self.levels) < len(as_list(self.part['check'])):
+            self.say('the steps are checked once this check runs')
+            return self.out
         self.add_let()
         self.check_steps()
         return self.out
@@ -341,7 +357,7 @@ class PartCheck(Calculus, Stats):
         if any(want in f' {plain(s)} ' for s in self.given_text):
             return True
         for f in self.figures:
-            if f.get('type') == 'table' and any(want == f' {plain(str(c).strip("$"))} ' for r in f.get('rows', []) for c in r):
+            if f.get('type') == 'table' and any(want == f' {cell} ' for r in f.get('rows', []) for c in r for cell in cells(c)):
                 return True
             if any(want == f' {plain(c if isinstance(c, str) else c["of"])} ' for c in f.get('curves', [])):
                 return True
@@ -432,7 +448,7 @@ class PartCheck(Calculus, Stats):
         return w
 
     def define_function(self, w, name, var, body, note=True):
-        w.functions[name] = lambda v: M.evaluate(body, w.copy(**{var: v}))
+        w.functions[name] = M.Body(var, body, w)
         if note:
             self.bodies[name] = (var, body)
 
@@ -771,7 +787,8 @@ class PartCheck(Calculus, Stats):
             self.use([world])
         if c.get('compute'):
             seen = {a for s in self.given_text for a in M.atoms(parse(s))}
-            words = ' '.join([self.part['ask'], self.problem.get('lead') or ''] + [p[k] for p in self.earlier() for k in ('ask', 'answer')]).replace('\\$', '')
+            words = ' '.join([self.part['ask'], self.problem.get('lead') or ''] + [p[k] for p in self.earlier() for k in ('ask', 'answer')] +
+                             [str(x) for f in self.figures for r in f.get('rows', []) for x in r]).replace('\\$', '')
             seen |= {n.replace(',', '') for n in M.NUMBER.findall(words)}
             there = [float(n.replace(',', '')) for n in seen if M.NUMBER.fullmatch(n)]
             there += [float(n.replace(',', '')) / 100 for n in re.findall(rf'({M.NUMBER.pattern})\s*\$?\s*%', words)]     # 55% is 0.55
@@ -1543,6 +1560,10 @@ def check_test(test, avoid=()):
         if len(key.split()) >= 6 and key in asked:
             report.wrong.append(f'{asked[key]} reuses "{s}" from {where}: change the numbers')
     same_answers(test, report)
+    bare = [f'{label(n, k, len(p["parts"]))} step {i}' for n, p in enumerate(test['problems'], 1) for k, part in enumerate(p['parts'])
+            for i, s in enumerate([s for s in part['steps'] if s.get('work')], 1) if not s.get('why')]
+    if bare:
+        report.notes.append(f'no "why" in {named(bare)}')
     if any(p.get('note') for p in test['problems']):
         report.notes.append('the short rules at the top of each key section ("note") are not checked by the script')
     return report

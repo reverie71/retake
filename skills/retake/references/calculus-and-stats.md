@@ -125,7 +125,7 @@ Works from the data.
 - Q1 and Q3 leave the middle number out, like a TI-84. Outliers are more than 1.5 IQRs away. If the class does it another way, use `value` with `compute`.
 - Say in the problem whether the data is a sample or a population.
 - For a standard deviation, the key shows each square, not only their sum. The formula is `s = √((Σ(x - x̄)^{2})/(n - 1))`.
-- Say why a sample divides by n - 1: its numbers are closer to their own mean than to the real one, so dividing by n comes out too small.
+- Say why a sample divides by n - 1: its numbers are closer to their own mean than to the real one, so their squares add up to too little. A small case: a sample of 1 number has distance 0 from its own mean. Dividing by 1 says there is no spread, and dividing by 0 says you can't tell, which is true.
 
 ## probability
 A normal distribution, a binomial one, or events like A and B.
@@ -145,6 +145,7 @@ A normal distribution, a binomial one, or events like A and B.
 
 - Say how to look it up: with a calculator, or with a table that the class has. The key shows the area in a `normal` figure.
 - In a binomial problem, the first step says what n, k and p are.
+- A normal probability that becomes the p of a binomial takes two checks in a list. Give both numbers in the answer.
 - Pick numbers where z has exactly 2 decimals, so a table and a calculator give the same answer.
 - A number from a table is rounded, so it takes `≈`: `P(z < 1.25) ≈ 0.8944`.
 - For events, `find` can be `P(A ∪ B)`, `P(A | B)`, `P(not A ∩ B)` and so on, with up to four events. Add `"independent": true` when the problem says so.

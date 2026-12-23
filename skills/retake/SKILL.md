@@ -41,7 +41,7 @@ If the work is a test or quiz that has not been handed back yet, or one the stud
 
 1. Look at every page of the graded work. Convert HEIC photos first (on a Mac: `sips -s format jpeg IN.heic --out OUT.jpg`). If a page can't be read, say which one and ask for a better photo.
 2. For each place that lost points, work the problem yourself, then find the first line where the student's work goes wrong. Name it the way `aiming.md` says.
-3. Keep the problem, the line they wrote and the right answer, for `original`, `wrote` and `right` in the file. The end of the key shows all three, so the student can correct the old quiz too.
+3. Keep the problem, the line they wrote and the right answer, for `original`, `wrote` and `right` in the file. The key starts with all three, so the student can correct the old quiz too.
 4. Show a short list: the problem, what went wrong, and how sure you are. Separate slips from things they don't know how to do yet. If a topic came up only once you can't tell, so say that and treat it as something they don't know yet.
 5. Ask once: is this list right, and is there anything on the next test that isn't here? Use the AskUserQuestion tool if you have it. Wait for the answer.
 
@@ -57,8 +57,9 @@ Rules:
 - Stay on the topics of the graded work and the topic list.
 - Match the level. A student who lost only a few points gets fewer routine parts and more hard ones. A student who lost many starts easier.
 - Don't make every part "compute this". In a full test, at least 3 parts mix two topics, work backward from an answer, use a real situation, or ask what went wrong in someone's work.
-- The test shows only the title and the problems, and a `subtitle` for rules like "No calculator". Hints, mistakes and topic names go in the key. Don't bold the word that decides the method, like "sample".
-- Say how to round, or what form to use, in every part that needs it. If only the messy ones say it, that gives away which answers are messy.
+- The test shows only the title and the problems, and a `subtitle` for rules like "No calculator". Hints, mistakes and topic names go in the key, and the title doesn't name the mistake. Don't bold the word that decides the method, like "sample".
+- Say how to round, or what form to use, once for the whole test in the `subtitle` when you can. When an answer uses a rounded number from an earlier step, say which number to round and to round nothing else until the end.
+- An answer says everything a teacher wants: "maximum 67, at $x = -5$", with units.
 - Put short parts side by side with `columns` 2 or 3. Don't leave one problem alone on the last page.
 - Solve each problem yourself before writing the key. Pick numbers that work out cleanly unless the class uses a calculator.
 - Every `watch` names the exact wrong answer this mistake leads to.
@@ -69,8 +70,10 @@ The key has to teach, not only show the answer:
 - Never skip the line where the mistake happens. Write the formula, then the same line with the numbers in it, then the result.
 - The `note` for a mistake has three things: the name of the rule the way a class says it ("the chain rule"), the rule, and one line on why it is true. A tiny case with small numbers explains best: "$(x^{2})^{3}$ is $x^{6}$, and its derivative is $6x^{5}$. Without the $2x$ you get only $3x^{4}$."
 - No number comes from nowhere. For $C(6, 2) = 15$, say what is being counted and where the 6 and the 5 come from.
+- Use the words the class uses, like "critical point" and "limits of integration". Say what they mean the first time.
+- When a calculator is allowed, show what to type as well as the work by hand.
 - Explain a rule in full the first time. After that, keep the reason short and say what is new in this part.
-- Show the student how to catch the mistake alone, at least once per mistake: put the answer back in, take the derivative of the integral, or ask if it should be more than half.
+- Show the student how to catch the mistake, at least once per mistake, in a step `note` that starts with "Check it yourself:". Put the answer back in, take the derivative of the integral, or ask if it should be more than half.
 - If a part asks for a sketch, or a picture explains the step, give a step a `figure` with the finished drawing. Put it before the numbers when a student should draw it first, like a shaded normal curve.
 
 ## 4. Check it

@@ -113,6 +113,10 @@ GOOD = {
     'neither': part('$P(Case) = 0.55$, $P(Charger) = 0.4$ and $P(Case ∩ Charger) = 0.25$. Find $P(not Case ∩ not Charger)$.', '$0.3$',
                     {'type': 'probability', 'given': ['P(Case) = 0.55', 'P(Charger) = 0.4', 'P(Case ∩ Charger) = 0.25'], 'find': 'P(not Case ∩ not Charger)'},
                     'P(Case ∪ Charger) = 0.55 + 0.4 - 0.25 = 0.7', '1 - 0.7 = 0.3'),
+    'events in a sentence': part('$P(A) = 0.3$ and $P(B) = 0.5$, and they never happen together. Find $P(A ∪ B)$.', '$0.8$', {'type': 'value', 'compute': '0.3 + 0.5'},
+                                 {'work': '0.3 + 0.5 = 0.8', 'why': '$A ∪ B$ means A or B or both, and $A ∩ B$ is empty here.'}),
+    'a letter inside a function': part('$f(x) = x^{2} + kx$ and $f(2) = 10$. Find $k$.', '$k = 3$', {'type': 'solve', 'for': 'k', 'given': 'f(x) = x^{2} + kx', 'equation': 'f(2) = 10'},
+                                       'f(2) = 4 + 2k', '4 + 2k = 10', 'k = 3'),
     'sum sign': part('Find the standard deviation of the sample 2, 5, 9, 12. Round to 2 decimal places.', '$s ≈ 4.40$',
                      {'type': 'stats', 'data': [2, 5, 9, 12], 'find': 'sample standard deviation', 'round': 2},
                      'x̄ = 28/4 = 7', 'Σ(x - x̄)^{2} = 25 + 4 + 4 + 25 = 58', 's = √((Σ(x - x̄)^{2})/(n - 1)) = √(58/3) ≈ 4.40'),
@@ -148,6 +152,7 @@ BAD = [
     ('backward', 'answer', '$P(A ∩ B) = 0.9$ and $P(A | B) = 1/2$'), ('backward', 'answer', '$P(A ∩ B) = 0.2$ and $P(A | B) = 2/5$'),
     ('backward', 2, 'P(A | B) = P(A ∩ B)/P(A) = 0.2/0.5 = 2/5'),
     ('independent', 'answer', '$0.5$'), ('independent', 1, 'P(A ∩ B) = 0.3 + 0.2 = 0.5'), ('neither', 'answer', '$0.7$'), ('neither', 1, 'P(Case ∪ Charger) = 0.55 + 0.4 = 0.95'),
+    ('events in a sentence', 'answer', '$0.65$'), ('a letter inside a function', 'answer', '$k = 5$'), ('a letter inside a function', 1, 'f(2) = 4 + k'),
     ('sum sign', 'answer', '$s ≈ 3.81$'), ('sum sign', 2, 'Σ(x - x̄)^{2} = 25 + 4 + 4 + 16 = 49'), ('sum sign', 3, 's = √((Σ(x - x̄)^{2})/n) = √(58/4) ≈ 3.81'),
 ]
 
@@ -156,8 +161,8 @@ PLANTED = [
     ('1a', 'answer', '(x + 7)(x - 4)', '(x - 7)(x + 4)'), ('1a', 'answer', '-2(x', '2(x'), ('1a', 'work', '+ 3x - 28', '- 3x + 28'),
     ('1b', 'answer', '(x - 2)(x + 2)', '(x^{2} - 4)'), ('1b', 'why', '= -4', '= 4'), ('1c', 'answer', '-(x', '(x'),
     ('2a', 'answer', '($x = -2$ is extraneous)', 'and $x = -2$'), ('2a', 'work', '(x - 5)(x + 2)', '(x + 5)(x - 2)'), ('2a', 'work', '√25 = 5', '√25 = -5'),
-    ('2b', 'answer', '$x = 9$ ($x = 2$', '$x = 2$ ($x = 9$'), ('2b', 'work', '- 10x + 25', '+ 25'), ('2c', 'work', '- 24x', '- 12x'),
-    ('2c', 'answer', '$x = 9$', '$x = 8$'), ('2d', 'work', '3^{2}', '2^{3}'), ('2d', 'answer', ' ($x = -1$ is extraneous)', ' and $x = -1$'),
+    ('2b', 'answer', '$x = 9$ ($x = 2$', '$x = 2$ ($x = 9$'), ('2b', 'work', '- 10x + 25', '+ 25'), ('2c', 'work', '- 40x', '- 20x'),
+    ('2c', 'answer', '$x = 16$', '$x = 15$'), ('2d', 'work', '2^{4}', '2 · 4'), ('2d', 'answer', ' ($x = -2$ is extraneous)', ' and $x = -2$'),
     ('3a', 'answer', '4 + √10', '4 - √10'), ('3a', 'work', '= 16 - 10 = 6', '= 16 + 10 = 26'), ('3b', 'answer', '2 + √3', '4 + 2√3'),
     ('3b', 'work', '= 3 + 2√3 + 1', '= 3 + 1'), ('4a', 'answer', '135', '315'), ('4b', 'answer', '210', '30'), ('4b', 'answer', 'Magnitude $6$', 'Magnitude $36$'),
     ('4c', 'answer', '216.9', '36.9'), ('4c', 'answer', '216.9', '216.8'), ('4c', 'work', '⟨-4, -3⟩', '⟨-4, -7⟩'),
@@ -265,7 +270,7 @@ class Checker(unittest.TestCase):
         both = {'title': 'x', 'misses': misses, 'problems': [{'parts': [dict(GOOD['flip'], aims='sign'), dict(GOOD['linear'], contrast='sign')]}]}
         report = C.check_test(both)
         self.assertTrue(report.ok, report.text())
-        self.assertIn('Not flipping the sign: 1a. In 1b this mistake changes nothing: it is there to compare', report.text())
+        self.assertIn('Not flipping the sign: 1a. 1b is there to compare', report.text())
         with self.assertRaises(C.BadTest):
             run(dict(GOOD['flip'], contrast='sign', aims='sign'), misses=misses)
 
@@ -277,6 +282,23 @@ class Checker(unittest.TestCase):
         self.assertFalse(run(aimed, misses=[dict(miss, right='$x < -4$')])[0].ok)
         self.assertFalse(run(aimed, misses=[{k: v for k, v in miss.items() if k not in ('right', 'check')}])[0].ok)
         self.assertIn('was not checked', run(aimed, misses=[{k: v for k, v in miss.items() if k != 'check'}])[0].text())
+
+    def test_a_table_can_have_words_in_it(self):
+        lines = {'type': 'table', 'header': False, 'rows': [['Line 1', '$2x - 6 = 5x + 9$'], ['Line 2', '$x = 5$']]}
+        for check in ({'type': 'solve', 'equation': '2(x - 3) = 5x + 9'}, {'type': 'value', 'compute': '-15/3'}):
+            report, _ = run(dict(GOOD['linear'], check=check, figure=lines, ask='Leo did this. Fix his work.'))
+            self.assertTrue(report.ok, report.text())
+        minutes = {'type': 'table', 'rows': [['Day', 'Mon', 'Tue', 'Wed'], ['Minutes', '35', '50', '20']]}
+        report, one = run(dict(part('What is the mean?', '$35$', {'type': 'value', 'compute': '(35 + 50 + 20)/3'}), figure=minutes))
+        self.assertNotIn('35', ' '.join(one.how).split('; ')[-1] if 'not in' in ' '.join(one.how) else '')
+
+    def test_steps_wait_for_a_check_that_can_not_run(self):
+        p = dict(GOOD['linear'], check={'type': 'solve', 'equation': '2(x - m) = 5x + 9'})
+        self.assertEqual(len(run(p)[1].wrong), 1)
+        self.assertIn('the steps are checked once', run(p)[0].text())
+
+    def test_a_step_without_a_reason_is_noted(self):
+        self.assertIn('no "why" in 1 step 1', run(GOOD['expand'])[0].text())
 
     def test_words_in_an_answer_are_never_called_checked(self):
         p = dict(GOOD['linear'], answer='Line 2 is the first line that is wrong. The right answer is $x = -5$.')
@@ -393,7 +415,9 @@ class Commands(unittest.TestCase):
     def test_it_says_which_page_each_part_is_on(self):
         self.assertIn('2 has 4a, 4b and 4c', self.call('build.py', EXAMPLE)[0].stdout)
         parts = [dict(copy.deepcopy(GOOD['linear']), room=300), dict(copy.deepcopy(GOOD['log']), room=300), copy.deepcopy(GOOD['flip'])]
-        self.assertIn('Page 2 is mostly empty', self.call('build.py', {'title': 'x', 'problems': [{'note': 'Do the same to both sides. "Both" means both.', 'parts': parts}]})[0].stdout)
+        said = self.call('build.py', {'title': 'x', 'problems': [{'note': ['Do the same to both sides.', '"Both" means both.'], 'parts': parts}]})[0].stdout
+        self.assertIn('Page 2 is mostly empty', said)
+        self.assertIn('Problem 1 is on pages 1 and 2', said)
 
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_no_pdfs_from_a_wrong_key(self):

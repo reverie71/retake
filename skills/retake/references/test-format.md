@@ -44,7 +44,7 @@
 | `problems` | The problems, in order |
 
 ## Miss
-The end of the key prints these, so the student can correct the graded work too. With no graded work, `id` and `what` are enough.
+The start of the key prints these, so the student can correct the graded work too. With no graded work, `id` and `what` are enough.
 
 | Key | |
 |---|---|
@@ -61,7 +61,7 @@ The end of the key prints these, so the student can correct the graded work too.
 |---|---|
 | `title` | Shown in the key only |
 | `lead` | Instructions for all its parts |
-| `note` | The rule to remember: its name, what it says, and why it is true. Shown in the key only. The script does not check it |
+| `note` | The rule to remember: its name, what it says, and why it is true. A list makes separate paragraphs, for two rules. Shown in the key only. The script does not check it, but it has to be able to read its math |
 | `columns` | How many parts sit side by side on the test (default 1) |
 | `figure` | A figure for the whole problem |
 | `parts` | One or more parts. They are labeled a, b, c when there are two or more |
@@ -86,7 +86,7 @@ The end of the key prints these, so the student can correct the graded work too.
 | `work` | One line of math with no `$`, or a list of lines. A line that starts with `=` or `≈` goes on from the one above |
 | `why` | The reason, in small text under the work |
 | `heading` | A small heading, for a part with several cases. Numbering starts again after it |
-| `note` | A sentence with no step number |
+| `note` | A sentence with no step number. A step can have only this |
 | `figure`, `text` | A figure in the key, and a line under it |
 | `only` | For a step about one case: the solutions it is about, like `["3"]`. In an inequality, `true` |
 
@@ -103,6 +103,7 @@ To mix words and math in `work`, start the line with `~` and put the math betwee
 | `x^{2}` `a^{-n}` `t_{n+1}` | exponents and subscripts |
 | `√(x + 1)` `√5` `∛8` `√[4]{16}` | roots. With no brackets, a root covers one number or letter |
 | `(x + 1)/(x - 2)` | a stacked fraction. Put brackets around any top or bottom with more than one term |
+| `1/2 u^{6}` `1/3(x + 1)` | half of $u^{6}$, a third of the bracket. `(1/2)` prints big brackets |
 | `2 · 3` `12 ÷ 4` `6/7 · 2/3` | times and divide. The fractions on each side of a dot stay separate |
 | `±√7` `≈` `≤` `≥` `≠` | |
 | `log_{2} 8` `log x` `ln x` `sin 30°` `sin^{2} x` `tan^{-1}(3/4)` | functions. `log` alone is base 10 |
@@ -133,7 +134,7 @@ Graphs are drawn from the same equations that get checked.
 ```
 
 - `plane`: `x` and `y` are ranges. Also `cell` (size of one square, in points), `grid`, `axes`, `numbers` (true or false), `complex` (true names the axes Re and Im), `title`.
-- `"size": [width, height]` stretches a `plane` to fit, for a graph that is much taller than it is wide. It has no squares then. `from` and `to` stop a curve at the ends of an interval.
+- `"size": [width, height]` stretches a `plane` to fit, for a graph that is much taller than it is wide. It has no squares then. `from` and `to` stop a curve at the ends of an interval. `"names": ["t", "h"]` renames the axes.
 - `polar`: also `size` (width in points), `unit` (what one ring is worth), `labels`, `title`.
 - `normal`: a bell curve. `shade` is like `"X < 87"`, `"60 < X < 70"`, or a list: `["z < -2", "z > 2"]`. `area` writes how big it is. Also `size` (width in points), `title`.
 - `venn`: two circles that overlap. `shade` is `both` (default), `either` or `none`.

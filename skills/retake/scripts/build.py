@@ -149,8 +149,8 @@ def work(step):
     return out
 
 
-def key_part(name, part, degrees):
-    """One part. A long one may run onto the next page, but only between steps."""
+def key_part(name, part, degrees, above=0):
+    """One part. A long one may run onto the next page, but only between steps. above: the height of the heading that goes with it."""
     ask = [T(part['ask'], 'body')]
     if part.get('figure'):
         ask += [Spacer(1, 4), figures.make(part['figure'], degrees, WIDTH - INDENT)]
@@ -172,7 +172,7 @@ def key_part(name, part, degrees):
     if part.get('watch'):
         tail += [Spacer(1, 2), beside('', T('**Watch out:** ' + part['watch'], 'watch'))]
     tall = sum(x.wrap(WIDTH, 5000)[1] for x in head + rows + tail)
-    if tall < 250 or len(rows) < 4:                                 # a third of a page: a bigger block would leave too much of a page empty
+    if above + tall < 300 or len(rows) < 4:                                 # a third of a page: a bigger block would leave too much of a page empty
         return [KeepTogether(head + rows + tail), Spacer(1, 13)]
     return [KeepTogether(head + rows[:2])] + rows[2:-2] + [KeepTogether(rows[-2:] + tail), Spacer(1, 13)]
 
@@ -180,37 +180,47 @@ def key_part(name, part, degrees):
 def quick_answers(test):
     """Every answer on a few lines, to mark the test with."""
     items = [(C.label(n, k, len(p['parts'])), part['answer']) for n, p in enumerate(test['problems'], 1) for k, part in enumerate(p['parts'])]
-    texts = [T(f'**{name}**  {answer}', 'quick') for name, answer in items]
-    widest = max(t['w'] for x in texts for t in x.tokens) + 40
-    cols = next((k for k in (3, 2) if widest < WIDTH / k and sum(x.natural_width() > WIDTH / k - 12 for x in texts) <= len(texts) / 4), 1)
-    rows = -(-len(texts) // cols)
-    table = Table([[texts[r + c * rows] if r + c * rows < len(texts) else '' for c in range(cols)] for r in range(rows)], colWidths=[WIDTH / cols] * cols, hAlign='LEFT')
-    table.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 12),
-                               ('TOPPADDING', (0, 0), (-1, -1), 1), ('BOTTOMPADDING', (0, 0), (-1, -1), 2)]))
-    return [Heading('✓', 'Quick answers'), Spacer(1, 6), table, Spacer(1, 14)]
+    names, texts, first, gap = [T(name, 'label') for name, _ in items], [T(answer, 'quick') for _, answer in items], 27, 14
+    room = lambda k: WIDTH / k - first - gap
+    widest = max(t['w'] for x in texts for t in x.tokens)
+    cols = next((k for k in (3, 2) if widest < room(k) and sum(x.natural_width() > room(k) for x in texts) <= len(texts) / 3), 1)
+    tall = [max(14, x.wrap(room(cols), 5000)[1]) for x in texts]
+    columns, used = [[]], 0
+    for name, text, h in zip(names, texts, tall):                   # go on to the next column once this one has its share
+        if columns[-1] and len(columns) < cols and used + h / 2 > sum(tall) / cols * len(columns):
+            columns.append([])
+        used += h
+        line_up([(name, first), (text, room(cols))])
+        columns[-1].append([name, text])
+    plain = [('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+             ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 2)]
+    inner = [Table(rows, colWidths=[first, room(cols)], hAlign='LEFT', style=TableStyle(plain)) for rows in columns]
+    outer = Table([inner], colWidths=[WIDTH / cols] * len(inner), hAlign='LEFT', style=TableStyle(plain))
+    return [KeepTogether([Heading('✓', 'Quick answers'), Spacer(1, 6), outer])]
 
 
 def key_story(test, degrees, report):
-    story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)] + quick_answers(test)
+    story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)] + about_misses(report)
     for n, p in enumerate(test['problems'], 1):
         head = [Heading(n, p.get('title') or f'Problem {n}'), Spacer(1, 6)]
-        for text, look in ((p.get('lead'), 'body'), (p.get('note'), 'rule')):
+        for text, look in [(p.get('lead'), 'body')] + [(t, 'rule') for t in C.as_list(p.get('note'))]:
             if text:
                 head += [T(text, look), Spacer(1, 3)]
         head.append(Spacer(1, 5))
         if p.get('figure'):
             head += [figures.make(p['figure'], degrees), Spacer(1, 8)]
         for k, part in enumerate(p['parts']):
-            blocks = key_part(C.label(n, k, len(p['parts'])), part, degrees)
+            above = sum(x.wrap(WIDTH, 5000)[1] for x in head) if k == 0 else 50
+            blocks = key_part(C.label(n, k, len(p['parts'])), part, degrees, above)
             if k == 0:                                              # the heading stays with the first part
                 blocks = [KeepTogether(head + blocks[0]._content)] + blocks[1:]
             story += blocks
         story.append(Spacer(1, 6))
-    return story + about_key(report)
+    return story + quick_answers(test) + [Spacer(1, 10)] + [T(line, 'foot') for line in not_checked(report)]
 
 
-def about_key(report):
-    """The end of the key: each mistake with the right answer and the parts that practice it, then what the script did not check."""
+def about_misses(report):
+    """The start of the key: each mistake with the right answer, and the parts that practice it."""
     blocks = []
     for m in report.misses:
         out = [T(f'**{m["what"]}**', 'mistake')]
@@ -223,26 +233,23 @@ def about_key(report):
             out.append(T(f'**Right answer:** {m["right"]}', 'foot'))
         out.append(T(f'Practiced in {C.practiced(m)}.', 'foot'))
         blocks.append(out + [Spacer(1, 9)])
-    head = [Heading('✓', 'What you missed, and where to practice it' if blocks else 'How this key was checked'), Spacer(1, 7)]
-    last = [T(line, 'foot') for line in what_was_checked(report)]
     if not blocks:
-        return [KeepTogether(head + last)]
-    blocks = [head + blocks[0]] + blocks[1:]
-    blocks[-1] = blocks[-1] + last
-    return [KeepTogether(b) for b in blocks]
+        return []
+    graded = any(m['wrote'] or m['original'] for m in report.misses)
+    blocks[0] = [Heading('✓', 'What you missed, and where to practice it' if graded else 'What this test practices'), Spacer(1, 7)] + blocks[0]
+    return [KeepTogether(b) for b in blocks] + [Spacer(1, 6)]
 
 
-def what_was_checked(report):
+def not_checked(report):
+    """What a student should know when an answer doesn't match the key. Nothing, when the script worked out every answer from the problem."""
     names = lambda level: [p.name for p in report.parts if p.level == level]
-    none, setup = names(C.NOT_CHECKED), names(C.FROM_SETUP)
-    out = ['A script worked out the answers in this key again and checked the equations in the steps.' if len(none) < len(report.parts) else
-           'The answers in this key were not checked by a script.']
+    none, setup, out = names(C.NOT_CHECKED), names(C.FROM_SETUP), []
+    if none:
+        out.append(f'No script could check {C.named(none)}. If your answer is different there, ask someone who knows.')
     if setup:
-        out.append('In the word problems it checked the math, but not how the words were turned into math.' if len(setup) > 4 else
-                   f'In {C.named(setup)} it checked the math, but not how the words were turned into math.')
-    if none and len(none) < len(report.parts):
-        out.append(f'It could not check {C.named(none)}.')
-    return [' '.join(out)]
+        where = 'a word problem' if len(setup) > 5 else C.named(setup).replace(' and ', ' or ')
+        out.append(f'If your answer is different in {where}, compare how you set the problem up. A script checked the math there, but not the setup.')
+    return [' '.join(out)] if out else []
 
 
 # ---------------------------------------------------------------- files
@@ -273,6 +280,12 @@ def page_report(pages):
     left = min(y for _, y in on[last]) - 50
     if last > 1 and (len(on[last]) == 1 or left > 460):
         out.append(f'Page {last} is mostly empty: take some "room" from the parts before it, or move a longer problem there')
+    where = {}
+    for page, name, _ in pages:
+        where.setdefault(re.match(r'\d+', name).group(), []).append(page)
+    for n, on_pages in where.items():
+        if len(set(on_pages)) > 1:
+            out.append(f'Problem {n} is on pages {C.named([str(p) for p in sorted(set(on_pages))])}. Change "room" if its parts need each other or its first lines')
     return '\n'.join(out)
 
 

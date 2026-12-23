@@ -198,7 +198,7 @@ class Plane(Drawing):
         if f.get('axes', True):
             c.setStrokeColor(AXIS)
             c.setLineWidth(.9)
-            across, up = ('Re', 'Im') if f.get('complex') else ('x', 'y')
+            across, up = ('Re', 'Im') if f.get('complex') else f.get('names', ('x', 'y'))
             look = 'Sans-Bold' if f.get('complex') else 'Body-Italic'
             if self.y0 <= 0 <= self.y1:
                 c.line(*self.at(self.x0, 0), *self.at(self.x1, 0))

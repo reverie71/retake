@@ -251,7 +251,7 @@ def build(e, size, small=False):
         name = a[0]
         if name[-1] == '*':                                         # z*
             return beside(letter(name[0], size), raised('∗', size))
-        if name[-1] == ')':                                         # P(A ∩ B), P(Senior | Drives), E(X)
+        if name[-1] == ')' or '∩' in name or '∪' in name:           # A ∪ B, P(A ∩ B), P(Senior | Drives), E(X)
             out = []
             for x in re.findall(r"[A-Za-z]+|.", name):
                 word = len(x) > 1 or x in 'aeiou'

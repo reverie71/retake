@@ -35,7 +35,7 @@ NUMBER = re.compile(r'\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+')
 SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒→()[]{}⟨⟩|,^°√∛…?∞πθαβφμσλχρ△∠ξ∫Σ!%\'') | set(SUPERSCRIPTS)
 _NAME = r"(?:not )?(?:[A-Z]'*|[A-Za-z][a-z]{2,}(?: [a-z]{3,})*)"
 EVENT = rf"P\({_NAME}(?:\s*(?:[∩∪|]|\band\b|\bor\b|\bgiven\b)\s*{_NAME})*\)|(?:E|SD|Var)\([A-Z]\)|[zt]\*(?=\s*(?:[=≈·),]|$))"   # P(A ∩ B), E(X) and z*: one name
-TOKEN = re.compile(EVENT + r"|[A-Za-z][\u0304\u0302]|[A-Za-z]'+|" + r'_\{|<=|>=|!=|->|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?|\.\d+|[A-Za-z]+|\S')
+TOKEN = re.compile(EVENT + r"|[A-Z]'*(?:\s*[∩∪]\s*[A-Z]'*)+|[A-Za-z][\u0304\u0302]|[A-Za-z]'+|" + r'_\{|<=|>=|!=|->|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?|\.\d+|[A-Za-z]+|\S')
 
 
 class MathError(ValueError):
@@ -62,7 +62,7 @@ def tokenize(text):
         tok = SAME_AS.get(tok, tok)
         if tok == 'θ' and out and out[-1] == 'd':
             out[-1] = 'dθ'
-        elif len(tok) > 1 and tok[-1] in "'\u0304\u0302*)":
+        elif len(tok) > 1 and (tok[-1] in "'\u0304\u0302*)" or '∩' in tok or '∪' in tok):
             out.append(re.sub(r'\s*([∩∪|])\s*', r' \1 ', tok))       # f'  x̄  P(A ∩ B)
         elif re.fullmatch('[A-Za-z]+', tok):
             if tok in FUNCTIONS or tok == 'lim' or DIFFERENTIAL.fullmatch(tok):
@@ -506,6 +506,16 @@ class Vec:
         return math.sqrt(sum(x * x for x in self.v))
 
 
+class Body:
+    """A function that was given by its formula. A copy of the world gets its own, so f(x) = x^{2} + k follows k."""
+
+    def __init__(self, var, body, world):
+        self.var, self.body, self.world = var, body, world
+
+    def __call__(self, v):
+        return evaluate(self.body, self.world.copy(**{self.var: v}))
+
+
 class World:
     """What the letters stand for while a piece of math is worked out.
 
@@ -534,6 +544,7 @@ class World:
         w = World(self.values, self.degrees, self.sequences, self.functions, self.kind)
         w.tolerance, w.free, w.depends, w.base, w.chance = self.tolerance, self.free, dict(self.depends), self.base, self.chance
         w.data = self.data
+        w.functions = {n: Body(f.var, f.body, w) if isinstance(f, Body) else f for n, f in self.functions.items()}
         w.values.update(values)
         return w
 

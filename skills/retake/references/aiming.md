@@ -37,13 +37,17 @@ For each mistake, make the parts different from each other:
 Before you write the key, read the answers in a row and look for a pattern. Change the numbers when a student could get several parts right without knowing the rule:
 - The same thing always wins. If the maximum is always at the right end, put one at the left end.
 - A number hides the step. If the bottom of every integral becomes 0, nobody has to subtract it.
-- Every part has the same shape. For the chain rule, use a root or a fraction as well as a power, if the class has had them.
+- Every part has the same shape. For the chain rule, if every inside is $x^{2}$ plus a number, the student only learns to put an $x$ in front. Use an inside like $x^{2} + 3x$ or $5 - 2x$, and a root as well as a power.
 - Two answers next to each other are the same, or a wrong answer in one part is the right answer in the next.
 - One part does the first step for the next one. Ask for the last thing only, at least once.
 
 Let the student decide what to do. If the method depends on one word, like "sample", have at least one part that describes the situation without that word: "10 apples picked at random from the harvest. Estimate the standard deviation of the whole harvest."
 
-In a full test, have at least one part that works backward, like finding $P(A ∩ B)$ from $P(A ∪ B)$. Keep a "find the mistake" problem away from the problem that practices the same thing.
+In a full test, have at least one part that works backward, like finding $P(A ∩ B)$ from $P(A ∪ B)$. 
+
+A "find the mistake" problem prints the mistake, so it can give the other parts away. Keep it away from the parts that practice the same thing. Show two students' work and ask who is right, or don't say that the answer is wrong.
+
+Don't put the topics in the same order as the graded work.
 
 ## The part without the trap
 

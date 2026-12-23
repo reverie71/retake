@@ -30,6 +30,9 @@ Finds every solution of an equation and compares. It catches missing, extra and 
 {"ask": "Solve $3^{x} = 20$ to the nearest hundredth.", "answer": "$x ≈ 2.73$", "check": {"type": "solve", "equation": "3^{x} = 20", "round": 2}}
 ```
 ```json
+{"ask": "The curve $y = (x^{2} + k)^{3}$ has slope $96$ at $x = 1$, and $k > 0$. Find $k$.", "answer": "$k = 3$", "check": {"type": "solve", "for": "k", "given": "f(x) = (x^{2} + k)^{3}", "equation": "f'(1) = 96", "interval": [0, 50], "rejected": "-5"}}
+```
+```json
 {"ask": "Solve $√(x + 5) = -3$.", "answer": "No solution", "check": {"type": "solve", "equation": "√(x + 5) = -3", "no_solution": true, "rejected": "4"}}
 ```
 
@@ -131,12 +134,12 @@ Match equations to graphs titled A, B, C in a `row` figure. The answer is writte
 
 # Steps
 
-Every equation in `work`, `why`, `note` and `answer` is checked too.
+Every equation in `answer` and in the `work`, `why` and `note` of a step is checked too. The `note` of a whole problem is not.
 - In an equation, each step has to be true for every solution. If a step is about one case, add `"only": ["3"]`.
 - In a `why`, "either $x - 3 = 0$ or $x + 2 = 0$" is read as two cases, and "at $x = 4$" as a place. A place that isn't a solution is listed as not checked.
 - In an inequality, each step has to be true for the same numbers as the problem.
 - `m = 4` gives m a value for the lines after it.
-- A wrong equation can appear only in `watch`.
+- A wrong equation can appear only in `watch`. To say what someone's wrong line means, leave out the equals sign: "line 2 is about $log_{2}(8x)$, not $log_{2}(x + 8)$".
 - An equation listed as not checked has a letter with no value. Give it one with `let`, or check it by hand.
 
 # When something is marked WRONG
