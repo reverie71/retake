@@ -2,9 +2,9 @@
 name: retake
 description: Makes a math practice test aimed at the mistakes a student actually makes, plus a step-by-step answer key that a script checks. Works from one typed sentence ("I keep messing up negatives when factoring") or from photos or PDFs of graded quizzes. Use when someone wants a practice test, practice quiz, extra problems, or help studying for a math quiz, test or final, or shares graded math work and wants to do better next time.
 argument-hint: "[what you keep getting wrong, or the graded quiz files]"
-allowed-tools: Read(/${CLAUDE_SKILL_DIR}/**) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/check.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" *)
+allowed-tools: Read(/${CLAUDE_SKILL_DIR}/**) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/check.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" *) Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/check.py *) Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/build.py *) Bash(~/.cache/retake/bin/python "${CLAUDE_SKILL_DIR}/scripts/build.py" *) Bash(~/.cache/retake/bin/python ${CLAUDE_SKILL_DIR}/scripts/build.py *)
 license: MIT
-compatibility: Needs Python 3.9 or newer, and reportlab for the PDFs.
+compatibility: Needs Python 3.9 or newer, and reportlab 4 for the PDFs.
 ---
 
 # Retake
@@ -107,10 +107,9 @@ Go on only when it says `RESULT: everything that was checked is right`.
 python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" "FOLDER/test.json"
 ```
 
-If it says reportlab is missing, use the first of these that works, with the same arguments:
-1. `~/.cache/retake/bin/python "${CLAUDE_SKILL_DIR}/scripts/build.py"`, if that Python exists from last time.
-2. `uv run "${CLAUDE_SKILL_DIR}/scripts/build.py"`, if `uv` is installed.
-3. Ask the student if you may install reportlab. If yes, run `python3 -m venv ~/.cache/retake && ~/.cache/retake/bin/python -m pip install reportlab`, then go back to 1.
+If it says reportlab is missing or can't be used, use the first of these that works:
+1. `~/.cache/retake/bin/python "${CLAUDE_SKILL_DIR}/scripts/build.py" "FOLDER/test.json"`. It works if reportlab was installed last time.
+2. Ask the student if you may install reportlab. If yes, run `python3 -m venv ~/.cache/retake && ~/.cache/retake/bin/python -m pip install 'reportlab<5'`, then go back to 1.
 
 ## 6. Look at every page
 

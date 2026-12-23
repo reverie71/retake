@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / 'skills' / 'retake'
 sys.path.insert(0, str(SKILL / 'scripts'))
 import check as C
-from mathread import MathError, parse, value
+from mathread import Expr, MathError, parse, unwrap, value
 
 EXAMPLE = json.loads((ROOT / 'examples' / 'test.json').read_text(encoding='utf-8'))
 try:
@@ -470,6 +470,24 @@ class Commands(unittest.TestCase):
         text = build.T('Find the maximum. (4\xa0pts)', 'body')
         text.wrap(text.natural_width() - 5, 0)
         self.assertEqual([''.join(r for t in line for r, _ in t['runs']) for line, _, _ in text.lines], ['Find the maximum.', '(4 pts)'])
+
+    def test_a_function_under_a_fraction_stays_whole(self):
+        for text, same in (('f(x)/g(x)', '(f(x))/(g(x))'), ("1/g'(3) + 2", "1/(g'(3)) + 2"), ('5/h(t)', '5/(h(t))'), ('f(2)/g(2x) - 1', '(f(2))/(g(2x)) - 1'),
+                           ('1/h(x + 1)', '(1/h)(x + 1)'), ('2/x(3)', '(2/x)(3)')):
+            bare = lambda e: Expr(e.tag, *(bare(unwrap(x)) if isinstance(x, Expr) else x for x in e.args))
+            self.assertEqual(repr(bare(unwrap(parse(text)))), repr(bare(unwrap(parse(same)))), text)
+
+    def test_it_says_why_reportlab_does_not_work(self):
+        """reportlab 5 installs on Python 3.9 and then refuses to run, which is not the same as missing."""
+        for code, said in ((None, 'reportlab is missing'), ("raise ImportError('reportlab requires 3.10+')", 'this Python cannot use it: reportlab requires 3.10+')):
+            with self.subTest(said), tempfile.TemporaryDirectory() as folder:
+                if code:
+                    Path(folder, 'reportlab').mkdir()
+                    Path(folder, 'reportlab', '__init__.py').write_text(code)
+                done = subprocess.run([sys.executable, '-S', str(ROOT / 'skills/retake/scripts/build.py'), 'x.json'], capture_output=True, text=True, env={'PYTHONPATH': folder})
+                self.assertEqual(done.returncode, 1)
+                self.assertIn(said, done.stdout)
+                self.assertIn("'reportlab<5'", done.stderr)
 
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_the_key_stays_short(self):

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["reportlab"]
+# dependencies = ["reportlab<5"]
 # ///
 """Makes two PDFs from test.json: the practice test, and its answer key with worked steps.
 
     python3 build.py test.json [--out FOLDER] [--draft]
 
 It runs the checker first and stops if something in the key is wrong. --draft makes the PDFs anyway and marks them as a draft.
-Needs reportlab (python3 -m pip install reportlab).
+Needs reportlab 4. Version 5 does not run on Python 3.9, which many Macs have.
 """
 import argparse
 import re
@@ -18,8 +18,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from reportlab.platypus import Flowable, KeepTogether, SimpleDocTemplate, Spacer, Table, TableStyle
-except ImportError:
-    sys.exit('The PDFs need reportlab. Install it with:  python3 -m pip install reportlab  (or run this file with uv)')
+except ImportError as problem:
+    missing = getattr(problem, 'name', None) == 'reportlab'
+    print('reportlab is missing.' if missing else f'reportlab is installed, but this Python cannot use it: {str(problem).splitlines()[0]}')
+    sys.exit("The PDFs need it. Install it with:  python3 -m venv ~/.cache/retake && ~/.cache/retake/bin/python -m pip install 'reportlab<5'\n"
+             'Then run this file with ~/.cache/retake/bin/python')
 
 from reportlab.lib import colors
 from reportlab.pdfbase.pdfmetrics import stringWidth

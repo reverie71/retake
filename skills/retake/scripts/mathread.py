@@ -172,6 +172,11 @@ class Parser:
                     under = Expr('join', under, self.unary())
                     if self.starts_factor():
                         raise MathError(f'"/{show(under)}{self.peek()}" is unclear: add brackets')
+                elif self.peek() == '(' and under.tag == 'atom' and re.fullmatch("[fgh]'*", under.args[0]):
+                    end = self.i
+                    under = Expr('join', under, self.primary())     # f(x)/g(x) is one fraction, but 1/h (x + 1) is not
+                    if under.args[0].args[0] == 'h' and self.i - end != 3:
+                        self.i, under = end, under.args[0]
                 out = Expr('frac', out, under)
             elif self.starts_factor():
                 out = Expr('join', out, self.unary())
