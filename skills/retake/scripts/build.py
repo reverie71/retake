@@ -11,6 +11,7 @@ It runs the checker first and stops if something in the key is wrong. --draft ma
 Needs reportlab 4. Version 5 does not run on Python 3.9, which many Macs have.
 """
 import argparse
+import io
 import re
 import sys
 from pathlib import Path
@@ -21,11 +22,14 @@ try:
 except ImportError as problem:
     missing = getattr(problem, 'name', None) == 'reportlab'
     print('reportlab is missing.' if missing else f'reportlab is installed, but this Python cannot use it: {str(problem).splitlines()[0]}')
-    sys.exit("The PDFs need it. Install it with:  python3 -m venv ~/.cache/retake && ~/.cache/retake/bin/python -m pip install 'reportlab<5'\n"
-             'Then run this file with ~/.cache/retake/bin/python')
+    folder, start, inside = ('~/.cache/retake', 'python3', 'bin') if sys.platform != 'win32' else ((Path.home() / '.cache/retake').as_posix(), 'python', 'Scripts')
+    sys.exit(f'The PDFs need it. Install it with these two lines, then run this file with {folder}/{inside}/python\n'
+             f'  {start} -m venv {folder}\n  {folder}/{inside}/python -m pip install "reportlab<5"')
 
 from reportlab.lib import colors
 from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.platypus.doctemplate import LayoutError
 
 import check as C
 import figures
@@ -37,7 +41,7 @@ WIDTH, INDENT, GUTTER = 492, 26, 26
 COLUMN = (WIDTH - GUTTER) / 2                                       # the key has two columns
 WHY = colors.HexColor('#434d58')                                    # the reasons do the teaching, so they are easy to read
 LOOK = {
-    'title': style('Sans-Bold', 19, 24), 'subtitle': style('Sans', 9.5, 13, GRAY), 'body': style('Body', 11.2, 15.5),
+    'title': style('Sans-Bold', 19, 24), 'problem': style('Sans-Bold', 12.5, 16), 'subtitle': style('Sans', 9.5, 13, GRAY), 'body': style('Body', 11.2, 15.5),
     'label': style('Sans-Bold', 9.8, 15.5, BLUE), 'number': style('Sans-Bold', 8.2, 15.5, GRAY), 'work': style('Body', 11, 15.5),
     'rule': style('Body', 10.8, 14.5, BLUE), 'why': style('Sans', 8.8, 12.6, WHY), 'answer': style('Body-Bold', 11.4, 15.5, GREEN), 'watch': style('Sans', 8.8, 12.6, RUST),
     'heading': style('Sans-Bold', 8.6, 12, BLUE), 'mistake': style('Sans', 9.2, 13.4), 'foot': style('Sans', 8.8, 12.6, WHY),
@@ -65,7 +69,7 @@ class Heading(Flowable):
 
     def __init__(self, number, title):
         Flowable.__init__(self)
-        self.number, self.title, self.width, self.height = str(number), title, WIDTH, 26
+        self.number, self.title, self.width, self.height = str(number), T(title, 'problem'), WIDTH, 26
 
     def wrap(self, *_):
         return self.width, self.height
@@ -77,12 +81,13 @@ class Heading(Flowable):
         c.setFillColor(colors.white)
         c.setFont('Sans-Bold', 11 if len(self.number) < 2 else 9.5)
         c.drawCentredString(11, 9.2, self.number)
-        c.setFillColor(INK)
-        c.setFont('Sans-Bold', 12.5)
-        c.drawString(29, 8.8, self.title)
         c.setStrokeColor(LINE)
         c.setLineWidth(.9)
         c.line(0, 0, self.width, 0)
+        c.translate(29, 8.8)
+        by = min(1, (WIDTH - 29) / self.title.natural_width())      # a long title is a bit smaller
+        c.scale(by, by)
+        self.title.on_one_line(c, 0, 0)
 
 
 class NameLine(Flowable):
@@ -122,6 +127,35 @@ class Mark(Flowable):
         self.pages.append((self.canv.getPageNumber(), self.name, self.canv.absolutePosition(0, 0)[1]))
 
 
+SMALL = []                                                          # the kinds of figures that were made a lot smaller
+
+
+class Smaller(Flowable):
+    """A figure drawn a bit smaller, to fit in its place."""
+
+    def __init__(self, figure, width, kind):
+        Flowable.__init__(self)
+        w, h = figure.wrap(WIDTH, 5000)[:2]
+        self.figure, self.by, self.kind = figure, min(1, width / w), kind
+        self.width, self.height = w * self.by, h * self.by
+
+    def wrap(self, *_):
+        return self.width, self.height
+
+    def draw(self):
+        if self.by < .72 and self.kind not in SMALL:
+            SMALL.append(self.kind)
+        self.canv.scale(self.by, self.by)
+        self.figure.wrapOn(self.canv, WIDTH, 5000)
+        self.figure.drawOn(self.canv, 0, 0)
+
+
+def fitted(f, degrees, width=WIDTH):
+    """A figure, made smaller when it is too wide for its place."""
+    made = figures.make(f, degrees, width)
+    return Smaller(made, width, f['type']) if made.wrap(width, 5000)[0] > width else made
+
+
 # ---------------------------------------------------------------- the test: its title, a line for the name and score, and the problems
 def test_story(test, degrees, pages):
     story = [T(test['title'], 'title')] + ([T(test['subtitle'], 'subtitle')] if test.get('subtitle') else []) + [Spacer(1, 4), NameLine(C.total(test)), Spacer(1, 12)]
@@ -132,7 +166,7 @@ def test_story(test, degrees, pages):
         if p.get('lead'):
             head = [T(f'**{n}.** ' + p['lead'], 'body'), Spacer(1, 5)]
         if p.get('figure'):
-            head += ([] if head else [T(f'**{n}.**', 'body')]) + [figures.make(p['figure'], degrees), Spacer(1, 7)]
+            head += ([] if head else [T(f'**{n}.**', 'body')]) + [fitted(p['figure'], degrees), Spacer(1, 7)]
         cells = []
         for k, part in enumerate(parts):
             name = '' if one else f'**({chr(97 + k)})** '
@@ -140,7 +174,7 @@ def test_story(test, degrees, pages):
                 name = f'**{n}.** ' + name
             cell = [T(f'{name}{part["ask"]} (' + C.worth(part).replace(' ', '\xa0') + ')', 'body')]
             if part.get('figure'):
-                cell += [Spacer(1, 5), figures.make(part['figure'], degrees, WIDTH / cols - 10)]
+                cell += [Spacer(1, 5), fitted(part['figure'], degrees, WIDTH / cols - 10)]
             cells.append(cell + [Spacer(1, part.get('room', 60)), Mark(C.label(n, k, len(parts)), pages)])
         if cols == 1:
             rows = [KeepTogether(c) for c in cells]
@@ -256,24 +290,6 @@ class Filled(Columns):
         return self.stops
 
 
-class Smaller(Flowable):
-    """A figure drawn a bit smaller, to fit in a column."""
-
-    def __init__(self, figure, width):
-        Flowable.__init__(self)
-        w, h = figure.wrap(WIDTH, 5000)[:2]
-        self.figure, self.by = figure, min(1, width / w)
-        self.width, self.height = w * self.by, h * self.by
-
-    def wrap(self, *_):
-        return self.width, self.height
-
-    def draw(self):
-        self.canv.scale(self.by, self.by)
-        self.figure.wrapOn(self.canv, WIDTH, 5000)
-        self.figure.drawOn(self.canv, 0, 0)
-
-
 # ---------------------------------------------------------------- the key: the reason sits right under each line of work
 RELATION = re.compile(r' (?=[=≈] )')
 
@@ -319,11 +335,8 @@ def key_part(name, part, degrees, width):
         return texts[-1]
 
     def figure(f):
-        made = figures.make(f, degrees, room)
-        wide = made.wrap(room, 5000)[0]
-        if wide > room:
-            fits.append(room / wide > .72)
-            return Smaller(made, room)
+        made = fitted(f, degrees, room)
+        fits.append(not isinstance(made, Smaller) or made.by > .72)
         return made
 
     fits = []
@@ -384,7 +397,7 @@ def key_story(test, degrees, report):
                 head += [T(text, look), Spacer(1, 3)]
         head.append(Spacer(1, 5))
         if p.get('figure') and (not C.blank(p['figure']) or C.unfinished('', p['figure'], p['parts'])):
-            head += [figures.make(p['figure'], degrees), Spacer(1, 8)]
+            head += [fitted(p['figure'], degrees), Spacer(1, 8)]
         groups = []                                                 # parts that fit in a column share two columns, and a wide one gets the page
         for k, part in enumerate(p['parts']):
             name = C.label(n, k, len(p['parts']))
@@ -435,6 +448,26 @@ def not_checked(report):
 
 
 # ---------------------------------------------------------------- files
+def try_figures(test, degrees):
+    """Draws each figure on a page that nobody sees, so that a wrong value in one gets a message that says where it is."""
+    places = [(f'problem {n}', p) for n, p in enumerate(test['problems'], 1)]
+    for n, p in enumerate(test['problems'], 1):
+        for k, part in enumerate(p['parts']):
+            name = C.label(n, k, len(p['parts']))
+            places += [(name, part)] + [(f'{name}, step {i}', s) for i, s in enumerate(part['steps'], 1)]
+    for where, f in [(where, thing['figure']) for where, thing in places if thing.get('figure')]:
+        try:
+            made = fitted(f, degrees)
+            high = made.wrapOn(Canvas(io.BytesIO()), WIDTH, 5000)[1]
+            made.drawOn(Canvas(io.BytesIO()), 0, 0)
+        except MathError as err:
+            raise C.BadTest(f'{where}: the {f["type"]} figure can\'t be drawn: {err}')
+        except Exception as err:                                    # a number, a list or a word that isn't right in its place
+            raise C.BadTest(f'{where}: the {f["type"]} figure can\'t be drawn, because a value in it has the wrong form ({err or type(err).__name__}). See its example in test-format.md')
+        if high > PAGE - 80:
+            raise C.BadTest(f'{where}: the {f["type"]} figure is {high:.0f} points high, and a page holds {PAGE}. Make it smaller')
+
+
 def write(path, title, story, draft):
     def page(c, doc):
         c.saveState()
@@ -448,7 +481,10 @@ def write(path, title, story, draft):
         c.restoreState()
     doc = SimpleDocTemplate(str(path), pagesize=(612, 792), leftMargin=54, rightMargin=54, topMargin=50, bottomMargin=50,
                             title=title, author='Retake', invariant=1)
-    doc.build(story, onFirstPage=page, onLaterPages=page)
+    try:
+        doc.build(story, onFirstPage=page, onLaterPages=page)
+    except LayoutError:
+        raise C.BadTest(f'something on page {doc.page} of "{title}" is taller than a page: take away some "room", use fewer columns, or make a figure smaller')
     return doc.page
 
 
@@ -477,6 +513,7 @@ def page_report(pages):
 
 
 def main():
+    C.print_math()
     ap = argparse.ArgumentParser(description='Makes the practice test and its answer key as PDFs.')
     ap.add_argument('test', help='the test.json file')
     ap.add_argument('--out', metavar='FOLDER', help='where to put the PDFs (default: next to test.json)')
@@ -491,6 +528,9 @@ def main():
             print('\nNo PDFs were made. Fix these first, or use --draft.')
             return 1
         degrees = test.get('angles', 'degrees') == 'degrees'
+        try_figures(test, degrees)
+        typeset.SHRUNK.clear()
+        SMALL.clear()
         out = Path(args.out) if args.out else Path(args.test).resolve().parent
         out.mkdir(parents=True, exist_ok=True)
         name = re.sub(r'[^\w .()-]+', '', test['title']).strip() or 'Practice test'
@@ -511,6 +551,8 @@ def main():
     print(report.text().split('\n\n')[-1])
     if typeset.SHRUNK:
         print('Too wide, so it was made smaller (split it into two lines if it is hard to read): ' + ' | '.join(typeset.SHRUNK))
+    for kind in SMALL:
+        print(f'A {kind} figure was too wide, so it was made smaller, and so were its labels. Give it a smaller "cell" or "size", or put fewer figures on a line with "per_line"')
     return 0 if report.ok else 1
 
 

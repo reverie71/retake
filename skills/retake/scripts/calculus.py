@@ -61,6 +61,7 @@ class Calculus:
         self.everywhere = []                                        # every number that x has been set to
         self.points = []                                            # the point of a problem about one point on a curve
         self.others = []                                            # on a tangent line, y is not the y of the curve
+        self.twins = {}                                             # the other y of "y = x^{2} is parallel to y = 4x + 1": {'y': [4x + 1]}
         self.pending, self.solved = [], False                       # equations that wait for an x = ...
         self.equations = []                                         # all of them, to see which were never solved
         self.said = {}                                              # "the curves meet at x = 0 and x = 2", said under a step
@@ -492,7 +493,11 @@ class Calculus:
         world.values.update({'d' + n: v for n, v in rates.items()}, **{time: 0.0, 'd' + time: 1.0})
         for n in names:
             world.depends[n] = lambda w, n=n, v=M.real(world.values[n]): v + rates[n] * w.values[time]
-        for what, s in zip(as_list(c['find']), self.chosen(c)):
+        finds = as_list(c['find'])
+        texts = self.chosen(c, len(finds))
+        if len(texts) != len(finds):
+            raise MathError(f'it looks for {len(finds)} answers, but the key has {len(texts)}')
+        for what, s in zip(finds, texts):
             self.compare_answer(s, M.evaluate(parse(what), world), c.get('round'), world, f'{what}: ')
         self.use([world])
         self.say('at that moment ' + ', '.join(f'{n} = {nice(world.values[n])}' for n in names))
@@ -556,7 +561,9 @@ class Calculus:
         if self.others and not self.has_derivative(p) and not self.has_derivative(q) and all(self.true_in(op, p, q, w) for w in self.others):
             return 'true'
         fresh = self.at and self.at_row == (self.where, self.row)
-        near = self.points + [self.set_to(v) for v in (self.at if fresh else self.everywhere)]
+        near = [] if all(vary) and not self.implicit else self.points + [self.set_to(v) for v in self.everywhere]
+        if fresh:                                                   # f(x) = 2x + 1 has to fit more than an x that was named somewhere
+            near = self.points + [self.set_to(v) for v in self.at]
         if any(self.true_in(op, p, q, w) for w in near) and not (self.others and all(vary)):
             return 'true'
         if op in '<>≤≥≠':
@@ -627,6 +634,9 @@ class Calculus:
         worlds, name = self.worlds, show(xs[0]) if xs[0].tag in ('atom', 'sub') and letters(xs[0]) else None
         plain_name = name and not name.endswith("'") and not M.DIFFERENTIAL.fullmatch(name) and name not in 'ei'
         try:
+            if plain_name and where == 'ask' and ops == ['='] and name in worlds[0].values and self.varies(xs[1]) and self.fact('=', *xs) != 'true':
+                self.twins.setdefault(name, []).append(xs[1])       # y stays what it was
+                return None
             if name in self.loose and ops[0] in '=≈' and not self.varies(xs[1]) and 'C' not in letters(xs[1]):
                 self.put_in(name, xs, ops, where, work and not soft)
                 xs, ops = xs[1:], ops[1:]
@@ -635,6 +645,8 @@ class Calculus:
                 xs, ops = xs[1:], ops[1:]
             elif plain_name and ops[0] == '=' and (name not in worlds[0].values or name in self.guessed):
                 if name in self.guessed and self.fact('=', xs[0], xs[1]) == 'true':
+                    self.out.true += 1
+                elif any(show(xs[1]) == show(body) for body in self.twins.get(name, [])):
                     self.out.true += 1
                 elif name in self.guessed and name in worlds[0].depends and not self.varies(xs[1]):
                     self.settle('=', xs[0], xs[1], text, where, skip, work, soft)
@@ -670,7 +682,7 @@ class Calculus:
 
     def settle(self, op, p, q, text, where, skip, work, soft):
         found = self.fact(op, p, q)
-        if found == 'true':
+        if found == 'true' or self.true_for_twin(op, p, q):
             self.out.true += 1
         elif found == 'false':
             if not soft:
@@ -686,6 +698,22 @@ class Calculus:
             skip(found)
         elif where != 'ask':
             skip('true for some values only')
+
+    def true_for_twin(self, op, p, q):
+        """Is this line about the other curve in the problem, which is also called y?"""
+        used = {n.rstrip("'") for n in letters(p) | letters(q)}
+        for name, body in [(name, body) for name, bodies in self.twins.items() for body in bodies if {name, 'd' + name} & used]:
+            old, guessed = self.worlds, dict(self.guessed)
+            self.worlds = [w.copy() for w in old]
+            for w in self.worlds:
+                w.base = dict(w.base)
+            try:
+                self.new_letter(name, body)
+                if self.fact(op, p, q) == 'true':
+                    return True
+            finally:
+                self.worlds, self.guessed = old, guessed
+        return False
 
     def new_letter(self, name, body):
         moves = self.varies(body)
@@ -719,12 +747,18 @@ class Calculus:
         room = M.rounding_room(xs[1], first) if ops[0] == '≈' else 0.0
         if self.at_row != (where, self.row):
             self.at, self.at_row = [], (where, self.row)
+        known = lambda v, before=list(self.everywhere): any(close(v, u) for _, u in before)
         self.at += [(name, v) for v in vals]
         self.everywhere += [(name, v) for v in vals if (name, v) not in self.everywhere]
         ready = [e for e in self.pending if name in letters(e['sides'][0]) | letters(e['sides'][1])]
         if where.endswith(' words'):
             self.said.setdefault(where[:-6], []).extend((name, v, room) for v in vals)
-        if not ready or not work or where == 'ask':
+        if not work or where == 'ask':
+            return
+        if not ready:
+            for v in vals:
+                if not known(v) and not self.is_printed(v):
+                    self.out.unchecked.append((where, f'{name} = {nice(v)}', 'nothing before it gives this'))
             return
         solves = lambda e, v: self.solves(e, name, v, room)
         groups = [[e for e in ready if e['row'] == ready[0]['row']]]
@@ -757,6 +791,12 @@ class Calculus:
     def leftovers(self):
         """Equations with x on both sides that nothing solved were probably meant as facts, so they are mistakes."""
         for e in self.equations:
+            if self.solved_for and any(self.solves(e, self.solved_for[0], v, 0.0) for v in self.solved_for[4]):
+                stray = self.stray(list(e['sides']), ['='])         # 3(x - 3)(x + 2) = 0, when x = -2 is no solution
+                if stray is not None:
+                    self.out.fail(f'{e["where"]}: "{e["text"]}" is also true for {self.solved_for[0]} = {nice(stray)}, which is no solution of the problem '
+                                  f'(if the key throws it out, add "rejected": "{nice(stray)}")')
+                    continue
             if e['used']:
                 continue
             said = self.said.get(e['where'], [])

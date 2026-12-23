@@ -63,11 +63,11 @@ It catches things like:
 - a P(A or B) that counted the overlap twice
 - `<` where it should be `≤`
 
-The tests plant 241 mistakes in answer keys, and the script has to catch all of them.
+The tests plant 313 mistakes in answer keys, and the script has to catch all of them.
 
 ## What it can't do
 
-- **It can't check everything.** The end of the key names any answer that no script could check. The short rules and the "Watch out" lines aren't checked either.
+- **It can't check everything.** The end of the key names any answer that no script could check. The words aren't checked either: the short rules, the "Watch out" lines, and a number that stands alone in a sentence.
 - **Word problems need your eyes.** The script checks the math, but the AI turns the words into math. The end of the key says where to look twice.
 - **It covers** algebra, exponents and radicals, logs, trig, polar, sequences, vectors, complex numbers, calculus, and basic statistics and probability. No proofs or geometry diagrams, and no t or chi-square tests.
 - **An AI can misread handwriting.** That's why it shows you the list of mistakes first.

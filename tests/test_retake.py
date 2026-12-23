@@ -4,6 +4,7 @@ Right answers have to pass and wrong ones have to be caught. The PDF tests are s
 """
 import copy
 import json
+import os
 import re
 import subprocess
 import sys
@@ -120,6 +121,53 @@ GOOD = {
     'sum sign': part('Find the standard deviation of the sample 2, 5, 9, 12. Round to 2 decimal places.', '$s ≈ 4.40$',
                      {'type': 'stats', 'data': [2, 5, 9, 12], 'find': 'sample standard deviation', 'round': 2},
                      'x̄ = 28/4 = 7', 'Σ(x - x̄)^{2} = 25 + 4 + 4 + 25 = 58', 's = √((Σ(x - x̄)^{2})/(n - 1)) = √(58/3) ≈ 4.40'),
+    'several lines in a step': part('Solve $x^{2} - 3x - 10 = 0$.', '$x = 5$ and $x = -2$', {'type': 'solve', 'equation': 'x^{2} - 3x - 10 = 0'},
+                                    ['x^{2} - 3x - 10 = (x - 5)(x + 2)', '(x - 5)(x + 2) = 0'], '~$x = 5$ or $x = -2$'),
+    'extraneous': part('Solve $√(3x + 10) = x$.', '$x = 5$ ($x = -2$ is extraneous)', {'type': 'solve', 'equation': '√(3x + 10) = x', 'rejected': '-2'},
+                       ['3x + 10 = x^{2}', 'x^{2} - 3x - 10 = 0', '(x - 5)(x + 2) = 0'], {'work': '√(3(-2) + 10) = √4 = 2', 'why': 'It should be $-2$, so $x = -2$ is extraneous.'}),
+    'two cases in a step': part('Solve $|2x - 1| = 5$.', '$x = 3$ and $x = -2$', {'type': 'solve', 'equation': '|2x - 1| = 5'}, ['2x - 1 = 5', '2x = 6', 'x = 3', '2x - 1 = -5', '2x = -4', 'x = -2']),
+    'two angles in a step': part('Solve $2 sin θ = -1$ for $0° ≤ θ < 360°$.', '$θ = 210°$ and $θ = 330°$', {'type': 'solve', 'equation': '2 sin θ = -1', 'for': 'θ', 'interval': [0, 360]},
+                                 'sin θ = -1/2', ['θ = 180° + 30° = 210°', '360° - 30° = 330°']),
+    'rule with letters': part('Write a recursive rule for $8x - y$, $6x + 2y$, $4x + 5y$, ...', '$t_{1} = 8x - y$ and $t_{n+1} = t_{n} + d$, where $d = -2x + 3y$',
+                              {'type': 'sequence', 'given': {'terms': ['8x - y', '6x + 2y', '4x + 5y']}, 'find': 'rule'}, '(6x + 2y) - (8x - y) = -2x + 3y'),
+    'formula with letters': part('Find a formula for $a$, $a + d$, $a + 2d$, ...', '$t_{n} = a + (n - 1)d$', {'type': 'sequence', 'given': {'terms': ['a', 'a + d', 'a + 2d']}, 'find': 'formula'},
+                                 't_{n} = a + (n - 1)d'),
+    'restriction': part('Simplify $(x^{2} - 4)/(x - 2)$.', '$x + 2$, with $x ≠ 2$', {'type': 'equal', 'expression': '(x^{2} - 4)/(x - 2)'},
+                        {'work': '((x - 2)(x + 2))/(x - 2) = x + 2', 'why': 'The bottom is $0$ at $x = 2$, so $x ≠ 2$.'}),
+    'domain': part('Find the domain of $f(x) = 1/(x^{2} - 9)$.', '$x ≠ 3$ and $x ≠ -3$', {'type': 'inequality', 'inequality': 'x^{2} - 9 ≠ 0'}, '(x - 3)(x + 3) = 0', '~$x = 3$ or $x = -3$'),
+    'all but one': part('Solve $(x - 4)^{2} > 0$.', 'All real numbers except $x = 4$', {'type': 'inequality', 'inequality': '(x - 4)^{2} > 0'}, 'x - 4 ≠ 0', 'x ≠ 4'),
+    'just a number': part('A rectangle is 3 m longer than it is wide, and its area is 40 square meters. Find its width.', '$5$ m',
+                          {'type': 'solve', 'for': 'w', 'equation': 'w(w + 3) = 40', 'interval': [0, 50], 'rejected': '-8'},
+                          'w(w + 3) = 40', ['w^{2} + 3w - 40 = 0', '(w - 5)(w + 8) = 0'], {'work': 'w = 5', 'why': 'A width can\'t be negative, so $w = -8$ is out.'}),
+    'expand a log': part('Expand $log_{3}(9x^{2}/y)$.', '$2 + 2 log_{3} x - log_{3} y$', {'type': 'equal', 'expression': 'log_{3}(9x^{2}/y)', 'assume': 'positive', 'form': 'expanded'},
+                         'log_{3} 9 + log_{3} x^{2} - log_{3} y = 2 + 2 log_{3} x - log_{3} y'),
+    'circle': part('Write $x^{2} + y^{2} - 4x + 6y = 3$ in center-radius form.', '$(x - 2)^{2} + (y + 3)^{2} = 16$', {'type': 'equal', 'expression': 'x^{2} + y^{2} - 4x + 6y = 3'},
+                   '(x^{2} - 4x + 4) + (y^{2} + 6y + 9) = 3 + 4 + 9', '(x - 2)^{2} + (y + 3)^{2} = 16'),
+    'circle far away': part('Write $x^{2} + y^{2} - 40x + 60y = -1291$ in center-radius form.', '$(x - 20)^{2} + (y + 30)^{2} = 9$', {'type': 'equal', 'expression': 'x^{2} + y^{2} - 40x + 60y = -1291'}),
+    'solve for a letter': part('Solve $A = (1/2)h(b + c)$ for $h$.', '$h = (2A)/(b + c)$', {'type': 'equal', 'expression': 'A = (1/2)h(b + c)'}, '2A = h(b + c)', 'h = (2A)/(b + c)'),
+    'solve for y': part('Solve $x^{2} + y^{2} = 25$ for $y$.', '$y = ±√(25 - x^{2})$', {'type': 'equal', 'expression': 'x^{2} + y^{2} = 25'}, 'y^{2} = 25 - x^{2}', 'y = ±√(25 - x^{2})'),
+    'solve for r': part('Solve $x^{2} + y^{2} = r^{2}$ for $r$, if $r > 0$.', '$r = √(x^{2} + y^{2})$', {'type': 'equal', 'expression': 'x^{2} + y^{2} = r^{2}', 'assume': 'positive'}),
+    'polar to rectangular': part('Write $r = 6 cos θ$ in rectangular form.', '$x^{2} + y^{2} = 6x$', {'type': 'equal', 'expression': 'r = 6 cos θ'}, 'r^{2} = 6r cos θ', 'x^{2} + y^{2} = 6x'),
+    'rectangular to polar': part('Write $y = x$ in polar form.', '$θ = 45°$', {'type': 'equal', 'expression': 'y = x'}, 'r sin θ = r cos θ', 'tan θ = 1', 'θ = 45°'),
+    'log to power': part('Write $log_{b} y = x$ in exponential form.', '$b^{x} = y$', {'type': 'equal', 'expression': 'log_{b} y = x', 'assume': 'positive'}),
+    'log to power, numbers': part('Write $log_{2} 8 = 3$ in exponential form.', '$2^{3} = 8$', {'type': 'equal', 'expression': 'log_{2} 8 = 3'}),
+    'inverse': part('Find the inverse of $f(x) = (2x + 1)/(x - 3)$.', '$f^{-1}(x) = (3x + 1)/(x - 2)$', {'type': 'find', 'given': 'f(x) = (2x + 1)/(x - 3)', 'find': 'inverse of f'},
+                    'y = (2x + 1)/(x - 3)', 'x = (2y + 1)/(y - 3)', ['x(y - 3) = 2y + 1', 'y(x - 2) = 3x + 1'], {'work': 'y = (3x + 1)/(x - 2)', 'why': 'Check it: $f(4) = 9$ and $f^{-1}(9) = 4$.'}),
+    'inverse of a square': part('Find the inverse of $f(x) = x^{2} + 1$ for $x ≥ 0$.', '$f^{-1}(x) = √(x - 1)$', {'type': 'find', 'given': 'f(x) = x^{2} + 1', 'find': 'inverse of f'},
+                                'x = y^{2} + 1', 'y = √(x - 1)'),
+    'complex solutions': part('Solve $x^{2} + 4x + 13 = 0$.', '$x = -2 ± 3i$', {'type': 'solve', 'equation': 'x^{2} + 4x + 13 = 0'}, '(x + 2)^{2} = -9', 'x = (-4 ± √(16 - 52))/2 = -2 ± 3i'),
+    'three cube roots': part('Find all the solutions of $x^{3} = 8$, complex ones too.', '$x = 2$ and $x = -1 ± i√3$', {'type': 'solve', 'equation': 'x^{3} = 8'}, '(x - 2)(x^{2} + 2x + 4) = 0'),
+    'two points': part('Solve $y = x^{2} - 3$ and $y = 2x$.', '$(3, 6)$ and $(-1, -2)$', {'type': 'fits', 'equations': ['y = x^{2} - 3', 'y = 2x']},
+                       'x^{2} - 3 = 2x', '(x - 3)(x + 1) = 0', '~$x = 3$ or $x = -1$', ['y = 2(3) = 6', 'y = 2(-1) = -2']),
+    'one or the other': part('Solve $x + y = 3$ and $xy = 2$.', '$x = 1$, $y = 2$ or $x = 2$, $y = 1$', {'type': 'fits', 'equations': ['x + y = 3', 'xy = 2']}, 'x(3 - x) = 2'),
+    'a reason after the answer': part('Find a number that is 4 more than its double.', '$n = -4$, since $2(-4) + 4 = -4$, which is $4$ below $0$', {'type': 'fits', 'equations': ['n = 2n + 4']}, 'n = -4'),
+    'parallel': part('Find the line through $(2, 1)$ that is parallel to $y = 3x - 4$.', '$y = 3x - 5$', {'type': 'fits', 'equations': ['y(2) = 1', 'y(3) - y(2) = 3']},
+                     {'work': 'y - 1 = 3(x - 2)', 'why': 'The slope of $y = 3x - 4$ is $3$.'}, 'y = 3x - 5'),
+    'formula first': part('Find the slope of the line through $(2, 3)$ and $(4, 7)$.', '$2$', {'type': 'value', 'compute': '(7 - 3)/(4 - 2)'}, 'm = (y_{2} - y_{1})/(x_{2} - x_{1}) = (7 - 3)/(4 - 2) = 2'),
+    'letters first': part('How many real solutions does $x^{2} - 6x + 9 = 0$ have?', 'One, because the discriminant is $0$', {'type': 'value', 'compute': '(-6)^{2} - 4(1)(9)'},
+                          'b^{2} - 4ac = (-6)^{2} - 4(1)(9) = 0'),
+    'dots': part('Find the sum $8 + 4 + 2 + ...$', '$16$', {'type': 'value', 'compute': '8/(1 - 4/8)'}, 'r = 4/8 = 1/2', '8 + 4 + 2 + ... = 8/(1 - 1/2) = 16'),
+    'terms carried on': part('Find the 20th term of $5$, $8$, $11$, ...', '$62$', {'type': 'sequence', 'given': {'terms': ['5', '8', '11']}, 'find': 'terms', 'which': [20]}, 't_{20} = 5 + 19(3) = 62'),
     'match': dict(part('Match each equation to its graph. (i) $r = 3 sin θ$ (ii) $r = 3$', '(i) B, (ii) A',
                        {'type': 'match', 'equations': {'i': 'r = 3 sin θ', 'ii': 'r = 3'}}),
                   figure={'type': 'row', 'figures': [{'type': 'polar', 'title': 'A', 'curves': ['r = 3']},
@@ -146,13 +194,34 @@ BAD = [
     ('fixed point', 1, 'b = 1.015b - 350'), ('fixed point', 2, '0.015b = 350'),
     ('rounded angle', 2, '~$θ ≈ 180° + 66.80° = 264.80°$, so $247°$'),
     ('ferris wheel', 'answer', '$t = 4$ and $t = 8$ minutes'), ('ferris wheel', 4, ['30t = 480', '30t = 660']), ('ferris wheel', 4, '30t = 480'),
-    ('ball', 'answer', '$t = 4$ and $t = -1$ seconds'), ('ball', 2, '~$t = 4$ or $t = -2$'), ('ball', 3, 't = 5'),
+    ('ball', 1, '-5(t - 4)(t + 2) = 0'), ('ball', 1, '-5(t + 4)(t + 1) = 0'), ('ball', 'answer', '$t = 4$ and $t = -1$ seconds'), ('ball', 2, '~$t = 4$ or $t = -2$'), ('ball', 3, 't = 5'),
     ('whole number', 'answer', 'About $157$ deliveries'), ('whole number', 'answer', 'About $42$ deliveries'), ('lone sign', 1, 'x = 3'),
     ('a or b', 'answer', '$0.8$'), ('a or b', 1, ['P(A ∪ B) = P(A) + P(B)', '= 0.35 + 0.45 = 0.8']),
     ('backward', 'answer', '$P(A ∩ B) = 0.9$ and $P(A | B) = 1/2$'), ('backward', 'answer', '$P(A ∩ B) = 0.2$ and $P(A | B) = 2/5$'),
     ('backward', 2, 'P(A | B) = P(A ∩ B)/P(A) = 0.2/0.5 = 2/5'),
     ('independent', 'answer', '$0.5$'), ('independent', 1, 'P(A ∩ B) = 0.3 + 0.2 = 0.5'), ('neither', 'answer', '$0.7$'), ('neither', 1, 'P(Case ∪ Charger) = 0.55 + 0.4 = 0.95'),
     ('events in a sentence', 'answer', '$0.65$'), ('a letter inside a function', 'answer', '$k = 5$'), ('a letter inside a function', 1, 'f(2) = 4 + k'),
+    ('several lines in a step', 1, ['x^{2} - 3x - 10 = 0', '(x - 5)(x + 3) = 0']), ('several lines in a step', 1, ['x^{2} - 3x - 10 = 0', '(x - 5)(x + 2)(x - 1) = 0']),
+    ('extraneous', 'answer', '$x = 5$ ($x = -4$ is extraneous)'), ('extraneous', 1, ['3x + 10 = x^{2}', '(x - 5)(x + 4) = 0']), ('lone sign', 1, ['x^{2} = 9', 'x = 3']),
+    ('two cases in a step', 1, ['2x - 1 = 5', 'x = 3']), ('two cases in a step', 1, ['2x - 1 = 5', 'x = 3', '2x - 1 = -5', 'x = -3']),
+    ('two angles in a step', 2, ['θ = 180° + 30° = 210°', '360° - 30° = 300°']), ('two angles in a step', 2, 'θ = 180° + 30° = 210°'),
+    ('quadratic inequality', 1, ['(x - 3)(x + 2) = 0', '(x - 3)(x + 1) > 0']),
+    ('rule with letters', 'answer', '$t_{1} = 8x + y$ and $t_{n+1} = t_{n} + d$, where $d = -2x + 3y$'), ('rule with letters', 1, '(6x + 2y) - (8x - y) = -2x + y'),
+    ('formula with letters', 'answer', '$t_{n} = a + nd$'),
+    ('restriction', 'answer', '$x + 2$, with $x ≠ 3$'), ('domain', 'answer', '$x ≠ 3$'), ('domain', 'answer', '$x ≠ 9$'), ('domain', 1, '(x - 3)(x + 9) = 0'),
+    ('all but one', 'answer', 'All real numbers'), ('all but one', 'answer', 'All real numbers except $x = -4$'), ('all but one', 2, 'x ≠ 2'), ('just a number', 'answer', '$8$ m'),
+    ('expand a log', 'answer', '$log_{3}(9x^{2}) - log_{3} y$'), ('expand a log', 'answer', '$2 + log_{3} x^{2} - log_{3} y$'), ('expand a log', 'answer', '$2 + 2 log_{3} x + log_{3} y$'),
+    ('circle', 'answer', '$(x + 2)^{2} + (y - 3)^{2} = 16$'), ('circle', 'answer', '$(x - 2)^{2} + (y + 3)^{2} = 4$'), ('circle', 1, '(x^{2} - 4x + 4) + (y^{2} + 6y + 9) = 3 + 4'),
+    ('circle far away', 'answer', '$(x - 20)^{2} + (y + 30)^{2} = 8$'), ('solve for a letter', 'answer', '$h = A/(2(b + c))$'), ('solve for a letter', 'answer', '$2A = h(b + c)$'),
+    ('solve for a letter', 1, 'A = 2h(b + c)'), ('solve for y', 'answer', '$y = √(25 - x^{2})$'), ('polar to rectangular', 'answer', '$x^{2} + y^{2} = 6y$'), ('polar to rectangular', 'answer', '$r^{2} = 6x$'), ('polar to rectangular', 1, 'r^{2} = 6 cos θ'),
+    ('solve for r', 'answer', '$r = x + y$'), ('a reason after the answer', 'answer', '$n = 4$, since $2(-4) + 4 = -4$'),
+    ('rectangular to polar', 'answer', '$θ = 135°$'), ('log to power', 'answer', '$b^{y} = x$'), ('log to power, numbers', 'answer', '$3^{2} = 8$'),
+    ('inverse', 'answer', '$f^{-1}(x) = (3x - 1)/(x - 2)$'), ('inverse', 'answer', '$f^{-1}(x) = (x - 3)/(2x + 1)$'), ('inverse', 3, ['xy - 3 = 2y + 1', 'y(x - 2) = 3x + 1']),
+    ('inverse of a square', 'answer', '$f^{-1}(x) = √x - 1$'), ('complex solutions', 'answer', '$x = -2 + 3i$'), ('complex solutions', 'answer', '$x = 2 ± 3i$'), ('complex solutions', 1, '(x + 2)^{2} = 9'),
+    ('three cube roots', 'answer', '$x = -1 ± i√3$'), ('two points', 'answer', '$(3, 6)$ and $(-1, 2)$'), ('two points', 'answer', '$(5, 6)$ and $(-1, -2)$'), ('two points', 2, '(x + 3)(x - 1) = 0'),
+    ('two points', 3, 'x = 3'), ('one or the other', 'answer', '$x = 5$, $y = 2$ or $x = 2$, $y = 1$'), ('parallel', 1, 'y - 1 = 2(x - 2)'), ('parallel', 2, 'y = 3x - 6'),
+    ('formula first', 1, 'm = (y_{2} - y_{1})/(x_{2} - x_{1}) = (7 - 3)/(4 + 2) = 2'), ('letters first', 1, 'b^{2} - 4ac = (-6)^{2} - 4(1)(9) = 72'), ('dots', 2, '8 + 4 + 2 + ... = 8/(1 + 1/2) = 16'),
+    ('terms carried on', 1, 't_{20} = 5 + 20(3) = 65'),
     ('sum sign', 'answer', '$s ≈ 3.81$'), ('sum sign', 2, 'Σ(x - x̄)^{2} = 25 + 4 + 4 + 16 = 49'), ('sum sign', 3, 's = √((Σ(x - x̄)^{2})/n) = √(58/4) ≈ 3.81'),
 ]
 
@@ -216,7 +285,8 @@ class Checker(unittest.TestCase):
 
     def test_wrong_reasons_are_caught(self):
         for name, step, why in [('ball', 2, '$t - 4 = 0$ gives $4$, and $t + 2 = 0$ gives $-2$.'), ('linear', 1, '$2(x - 3) = 2x - 3$ for every x.'),
-                                ('quadratic roots', 2, 'Either $x - 3 = 0$ or $x - 1 = 0$.')]:
+                                ('quadratic roots', 2, 'Either $x - 3 = 0$ or $x - 1 = 0$.'), ('restriction', 1, 'The bottom is $0$ there, so $x ≠ -2$.'),
+                                ('parallel', 1, 'The line $y = 3x + 4$ has slope $3$.'), ('inverse', 4, 'Check it: $f(4) = 9$ and $f^{-1}(9) = 3$.')]:
             with self.subTest(why):
                 p = copy.deepcopy(GOOD.get(name) or part('Solve $x^{2} - x - 6 = 0$.', '$x = 3$ and $x = -2$', {'type': 'solve', 'equation': 'x^{2} - x - 6 = 0'},
                                                          '(x - 3)(x + 2) = 0', '~$x = 3$ or $x = -2$'))
@@ -301,6 +371,76 @@ class Checker(unittest.TestCase):
         p = dict(GOOD['linear'], check={'type': 'solve', 'equation': '2(x - m) = 5x + 9'})
         self.assertEqual(len(run(p)[1].wrong), 1)
         self.assertIn('the steps are checked once', run(p)[0].text())
+
+    def test_every_number_in_an_answer_needs_a_check(self):
+        two = part('Find $2 + 3$ and $2 · 3$.', '$5$ and $6$', {'type': 'value', 'expression': '2 + 3'})
+        self.assertIn('no check is about "6" in the answer', run(two)[0].text())
+        both = [{'type': 'value', 'expression': '2 + 3', 'answer': 1}, {'type': 'value', 'expression': '2 · 3', 'answer': 2}]
+        self.assertTrue(run(dict(two, check=both))[0].ok)
+        self.assertTrue(run(dict(two, answer='$5$, because $2 + 3 = 5$'))[0].ok)
+        self.assertIn('no answer number 3', run(dict(two, check=dict(both[0], answer=3)))[0].text())
+
+    def test_a_form_the_problem_asks_for_needs_a_check(self):
+        for ask, text, answer in (('Factor $2x^{2} - 18$ completely.', '2x^{2} - 18', '2(x^{2} - 9)'), ('Write $4/(3 - √5)$ with no root in the denominator.', '4/(3 - √5)', '8/(6 - 2√5)')):
+            p = part(ask, f'${answer}$', {'type': 'equal', 'expression': text})
+            self.assertIn('the problem asks for a form', run(p)[0].text())
+        self.assertTrue(run(part('Factor out $2$ from $2x^{2} - 18$.', '$2(x^{2} - 9)$', {'type': 'equal', 'expression': '2x^{2} - 18'}))[0].ok)
+        self.assertTrue(run(part('Rationalize the numerator of $(√x - 2)/(x - 4)$.', '$1/(√x + 2)$', {'type': 'equal', 'expression': '(√x - 2)/(x - 4)', 'assume': 'positive'}))[0].ok)
+
+    def test_a_square_has_an_inverse_only_when_the_problem_limits_x(self):
+        self.assertIn('is the same number', run(dict(GOOD['inverse of a square'], ask='Find the inverse of $f(x) = x^{2} + 1$.'))[0].text())
+
+    def test_the_line_in_the_problem_can_be_written_another_way(self):
+        p = copy.deepcopy(GOOD['parallel'])
+        p['ask'] = 'Find the line through $(2, 1)$ that is parallel to $6x - 2y = 8$.'
+        p['steps'][0]['why'] = '$6x - 2y = 8$ is $y = 3x - 4$, so its slope is $3$.'
+        self.assertTrue(run(p)[0].ok, run(p)[0].text())
+
+    def test_only_the_formula_is_left_unchecked(self):
+        report, one = run(GOOD['formula first'])
+        self.assertEqual([math for _, math, _ in one.unchecked], ['(y_{2} - y_{1})/(x_{2} - x_{1}) = (7 - 3)/(4 - 2)'])
+
+    def test_all_the_solutions_or_not(self):
+        """Two complex solutions of a quadratic are all of them. Two points on two curves might not be."""
+        self.assertEqual(run(GOOD['complex solutions'])[1].level, C.FROM_PROBLEM)
+        self.assertEqual(run(GOOD['two points'])[1].level, C.WORKS)
+        self.assertEqual(run(GOOD['log to power, numbers'])[1].level, C.FROM_SETUP)
+
+    def test_what_the_problem_does_not_say_is_read_by_a_person(self):
+        """An interval that hides a solution, and "sample" when the problem never says so."""
+        angle = part('Solve $2 sin θ = -1$ for $0° ≤ θ < 360°$.', '$θ = 210°$', {'type': 'solve', 'equation': '2 sin θ = -1', 'for': 'θ', 'interval': [0, 270]})
+        self.assertEqual(run(angle)[1].level, C.FROM_SETUP)
+        self.assertEqual(run(GOOD['two angles in a step'])[1].level, C.FROM_PROBLEM)
+        self.assertEqual(run(GOOD['sum sign'])[1].level, C.FROM_PROBLEM)
+        self.assertEqual(run(dict(GOOD['sum sign'], ask='Four of the plants are 2, 5, 9 and 12 inches. Estimate the standard deviation of all of them.'))[1].level, C.FROM_SETUP)
+
+    def test_values_of_the_wrong_kind_get_a_message(self):
+        good = {'title': 'x', 'problems': [{'parts': [GOOD['linear']]}]}
+        C.validate(good)
+        for path, bad in ((('title',), 3), (('problems',), {}), (('problems', 0), []), (('problems', 0, 'columns'), 9), (('problems', 0, 'parts', 0, 'ask'), ['x']),
+                          (('problems', 0, 'parts', 0, 'room'), 'big'), (('problems', 0, 'parts', 0, 'steps', 0, 'note'), ['a', 'b']),
+                          (('problems', 0, 'parts', 0, 'steps', 0), {'why': 'No work.'}), (('problems', 0, 'parts', 0, 'steps', 0), {'work': ['x = 5', '']}), (('problems', 0, 'parts', 0, 'steps', 0), {'work': []}), (('problems', 0, 'figure'), {'type': 'circle'}),
+                          (('problems', 0, 'figure'), {'type': 'plane', 'curves': 'y = x'}), (('problems', 0, 'figure'), {'type': 'table', 'rows': [['1'], ['2', '3']]})):
+            test = copy.deepcopy(good)
+            place = test
+            for key in path[:-1]:
+                place = place[key]
+            if isinstance(place, list):
+                place[path[-1]] = bad
+            else:
+                place.update({path[-1]: bad})
+            with self.subTest(path=path), self.assertRaises(C.BadTest):
+                C.validate(test)
+        for check in ({'type': 'solve', 'equation': 5}, {'type': 'find', 'given': {'f': 1}, 'find': 'f(2)'}, {'type': 'sequence', 'given': ['3', '6'], 'find': 'rule'},
+                      {'type': 'sequence', 'given': {'rule': 't_{n} = 2t_{n}', 'start': 't_{1} = 5'}, 'find': 'terms', 'which': [3]}):
+            with self.subTest(check):
+                self.assertIn(f'the {check["type"]} check', ' '.join(run(dict(GOOD['linear'], check=check))[1].wrong))
+
+    def test_many_tries_and_many_brackets(self):
+        many = part('A coin is flipped 2000 times. Find the probability of 1000 heads or fewer.', '$0.509$', {'type': 'probability', 'n': 2000, 'p': 0.5, 'find': 'P(X ≤ 1000)', 'round': 3})
+        self.assertTrue(run(many)[0].ok, run(many)[0].text())
+        with self.assertRaisesRegex(MathError, 'brackets'):
+            parse('(' * 290 + 'x' + ')' * 290)
 
     def test_a_step_without_a_reason_is_noted(self):
         self.assertIn('no "why" in 1 step 1', run(GOOD['expand'])[0].text())
@@ -387,6 +527,12 @@ class Docs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             build.write(Path(folder) / 'figures.pdf', 'Figures', [figures.make(json.loads(x), True) for x in lines], False)
 
+    def test_the_readme_counts_right(self):
+        sys.path.insert(0, str(ROOT / 'tests'))
+        import test_calculus
+        said = re.search(r'plant (\d+) mistakes', (ROOT / 'README.md').read_text(encoding='utf-8'))[1]
+        self.assertEqual(int(said), len(BAD) + len(PLANTED) + len(test_calculus.PLANTED))
+
     def test_skill_file(self):
         text = (SKILL / 'SKILL.md').read_text(encoding='utf-8')
         self.assertLess(len(text.splitlines()), 500)
@@ -455,6 +601,36 @@ class Commands(unittest.TestCase):
             done, _ = self.call('build.py', {'title': 'x', 'problems': [{'parts': [dict(copy.deepcopy(GOOD['linear']), figure=plane)]}]})
             self.assertEqual(done.returncode == 0, good, done.stdout + done.stderr)
 
+    def test_files_and_consoles_on_windows(self):
+        """Notepad puts a mark at the start of a file, and a Windows console can't print √ unless it is told how."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'test.json'
+            path.write_text(json.dumps({'title': 'Wrong', 'problems': [{'parts': [dict(GOOD['square'], answer='$x = 3 ± √7$')]}]}, ensure_ascii=False), encoding='utf-8-sig')
+            for script in ('check.py', 'build.py') if reportlab else ('check.py',):
+                done = subprocess.run([sys.executable, str(SKILL / 'scripts' / script), str(path)], capture_output=True, env={**os.environ, 'PYTHONIOENCODING': 'cp1252'})
+                self.assertEqual((done.returncode, done.stderr), (1, b''))
+                self.assertIn('√7', done.stdout.decode('utf-8'))
+            path.write_bytes('{"title": "é"}'.encode('cp1252'))
+            self.assertIn('not saved as UTF-8', self.call('check.py', EXAMPLE, '--avoid', str(path))[0].stdout)
+
+    @unittest.skipUnless(reportlab, 'needs reportlab')
+    def test_figures_that_can_not_be_drawn_or_do_not_fit(self):
+        plane = {'type': 'plane', 'x': [-3, 3], 'y': [-3, 3], 'complex': True, 'points': [{'at': [1, 2], 'label': 'z_{1}'}], 'title': 'Where is $z_{1}$?'}
+        draw = lambda f, **more: self.call('build.py', {'title': 'x', 'problems': [{'title': 'Graph $z = 1 + 2i$, ' + 'and say why ' * 9, 'parts': [
+            {**copy.deepcopy(GOOD['linear']), 'steps': [{'note': 'Look.', 'figure': f}]}] * 2, **more}]})
+        done, made = draw(plane)
+        self.assertEqual((done.returncode, len(made)), (0, 2), done.stdout + done.stderr)
+        self.assertNotIn('made smaller', done.stdout)
+        for bad, said in ((dict(plane, x=5), '1a, step 1: the plane figure can\'t be drawn, because a value in it has the wrong form'), (dict(plane, size=[200, 900]), 'points high'),
+                          (dict(plane, points=[{'at': [1, 2], 'color': 'pink'}]), '"pink" is not a color'), (dict(plane, curves=['y = 2 +']), '1a, step 1: the plane figure can\'t be drawn: ')):
+            done, made = draw(bad)
+            self.assertEqual((done.returncode, made), (2, []), done.stdout + done.stderr)
+            self.assertIn(said, done.stdout)
+        done, made = draw(plane, columns=2, figure=dict(plane, size=[900, 200]))
+        self.assertIn('made smaller', done.stdout)
+        tall = [dict(copy.deepcopy(GOOD['linear']), room=600, figure=dict(plane, size=[200, 300]))] * 2
+        self.assertIn('taller than a page', self.call('build.py', {'title': 'x', 'problems': [{'columns': 2, 'parts': tall}]})[0].stdout)
+
     def test_points(self):
         test = {'title': 'x', 'problems': [{'parts': [dict(copy.deepcopy(GOOD['linear']), points=3), copy.deepcopy(GOOD['log'])]}]}
         C.validate(test)
@@ -498,10 +674,10 @@ class Commands(unittest.TestCase):
                 if code:
                     Path(folder, 'reportlab').mkdir()
                     Path(folder, 'reportlab', '__init__.py').write_text(code)
-                done = subprocess.run([sys.executable, '-S', str(ROOT / 'skills/retake/scripts/build.py'), 'x.json'], capture_output=True, text=True, env={'PYTHONPATH': folder})
+                done = subprocess.run([sys.executable, '-S', str(ROOT / 'skills/retake/scripts/build.py'), 'x.json'], capture_output=True, text=True, env={**os.environ, 'PYTHONPATH': folder})
                 self.assertEqual(done.returncode, 1)
                 self.assertIn(said, done.stdout)
-                self.assertIn("'reportlab<5'", done.stderr)
+                self.assertIn('"reportlab<5"', done.stderr)
 
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_the_key_stays_short(self):

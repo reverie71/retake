@@ -60,7 +60,7 @@ The first page of the key prints these after the quick answers, so the student c
 ## Problem
 | Key | |
 |---|---|
-| `title` | Shown in the key only |
+| `title` | Shown in the key only. It can have math between `$ $` |
 | `lead` | Instructions for all its parts |
 | `note` | The rule to remember: its name, what it says, and why it is true. A list makes separate paragraphs, for two rules. Shown in the key only. The script does not check it, but it has to be able to read its math |
 | `columns` | How many parts sit side by side on the test (default 1) |
@@ -86,7 +86,7 @@ The first page of the key prints these after the quick answers, so the student c
 | Key | |
 |---|---|
 | `work` | One line of math with no `$`, or a list of lines. A line that starts with `=` or `≈` goes on from the one above |
-| `why` | The reason, in small text under the work |
+| `why` | The reason, in small text under the work. It needs `work` above it |
 | `heading` | A small heading, for a part with several cases |
 | `note` | A sentence with no step number. A step can have only this |
 | `figure`, `text` | A figure in the key, and a line under it |
@@ -114,7 +114,7 @@ To mix words and math in `work`, start the line with `~` and put the math betwee
 | `(3, 4)` `(5, 30°)` | a point, or a polar point |
 | `3 + 4i` | a complex number |
 | `Σ(x - x̄)^{2}` | a sum over the data of a `stats` check |
-| `π` `θ` `∞` `…` | |
+| `π` `θ` `∞` `…` | `...` works too |
 
 Absolute value and magnitude use plain bars: `|x - 4|`, `|v|`.
 
@@ -146,4 +146,5 @@ Graphs are drawn from the same equations that get checked.
 - A curve can be `{"of": "y = 2x", "color": "green"}`. Colors: red, blue, green, orange, gray, black. A polar curve can have `"turns": 2`.
 - `row`: also `per_line` (default 4).
 - An empty grid is a `plane` or `polar` with nothing on it, and an empty table has `""` in the cells to fill in. A step in the key has to show it finished.
-- In the key, a figure up to about 200 points wide fits in a column, and one up to 280 is made a bit smaller. A wider one takes the whole page.
+- In the key, a figure up to about 200 points wide fits in a column, and one up to 280 is made a bit smaller. A wider one takes the whole page. On the test, a figure that is too wide for its place is made smaller.
+- Labels and titles can have math in them: `"z_{1}"` or `"$y = x^{2}$"`.

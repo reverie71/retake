@@ -9,7 +9,7 @@
      "check": {"type": "solve", "equation": "√(2x + 3) = x", "answer": [1, 2]}},
     {"id": "conjugate", "what": "Multiplying a conjugate wrong", "source": "Quiz 3, problem 4", "original": "Write $4/(3 - √5)$ with no root in the denominator.",
      "wrote": "$(3 - √5)(3 + √5) = 9 + 5$", "right": "$3 + √5$, because the bottom is $9 - 5 = 4$",
-     "check": {"type": "equal", "expression": "4/(3 - √5)", "answer": 1}},
+     "check": {"type": "equal", "expression": "4/(3 - √5)", "form": "no_radical_in_denominator"}},
     {"id": "quadrant", "what": "Trusting the calculator's angle without checking the quadrant", "source": "Quiz 3, problem 5",
      "original": "Find the direction of $w = ⟨-5, 5√3⟩$.", "wrote": "$300°$", "right": "$120°$, because left and up is Quadrant II",
      "check": {"type": "find", "given": "w = ⟨-5, 5√3⟩", "find": "direction of w"}}
@@ -175,7 +175,7 @@
             {"work": "|⟨-4, -3⟩| = √(16 + 9) = 5", "why": "The magnitude."},
             {"work": "tan^{-1}(3/4) ≈ 36.87°", "why": "The reference angle. Keep an extra digit for now."},
             {"work": "180° + 36.87° ≈ 216.9°", "why": "Left and down is Quadrant III. Round at the end."},
-            {"figure": {"type": "plane", "x": [-6, 4], "y": [-4, 2], "cell": 15, "arrows": [{"label": "a - b", "side": "right", "vec": [-4, -3]}]}}
+            {"figure": {"type": "plane", "x": [-6, 3], "y": [-4, 1], "cell": 19, "arrows": [{"label": "a - b", "vec": [-4, -3]}]}}
           ],
           "watch": "Round only once, at the end: 216.87° rounds up to 216.9°.",
           "check": [

@@ -9,7 +9,7 @@ import numeric
 from calculus import as_list
 from mathread import MathError, nice, parse, show
 
-LETTERS = {'mean': ('x\u0304', 'μ'), 'median': ('M',), 'count': ('n',), 'sample standard deviation': ('s',), 'population standard deviation': ('σ',),
+LETTERS = {'mean': ('x\u0304', 'μ'), 'median': ('M', 'Q_{2}'), 'count': ('n',), 'sample standard deviation': ('s',), 'population standard deviation': ('σ',),
            'Q1': ('Q_{1}',), 'Q3': ('Q_{3}',), 'IQR': ('IQR',)}
 
 
@@ -91,14 +91,16 @@ class Events:
 class Stats:
     """Used by PartCheck in check.py."""
 
-    def printed_numbers(self):
+    def printed_numbers(self, math=True):
         """Every number in the problem: in its words, its math and its tables."""
         texts = [self.part['ask'], self.problem.get('lead') or ''] + [p['ask'] for p in self.earlier()]
+        if not math:
+            texts = [re.sub(r'\$[^$]*\$', ' ', t.replace('\\$', ' ')) for t in texts]
         texts += [str(cell) for f in self.figures for row in f.get('rows', []) for cell in row]
         out = []
         for t in texts:
             t = t.replace('−', '-').replace('$', ' ')
-            out += [float(n.replace(',', '')) for n in M.re.findall(r'(?<![\d)])-?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)', t)]
+            out += [float(n.replace(',', '')) for n in re.findall(r'(?<![\d)])-?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)', t)]
         return out
 
     def compare_found(self, finds, truth, digits, world, c):
@@ -118,7 +120,7 @@ class Stats:
                 if not group:
                     self.out.fail(f'{what}: the answer has no math in it, and it should be {nice(true[0])}')
             elif not true:
-                if group or not M.re.search(r'\b(no|none)\b', self.part['answer'], M.re.I):
+                if group or not re.search(r'\b(no|none)\b', self.part['answer'], re.I):
                     self.out.fail(f'{what}: there is none, so the answer should say "none"')
             else:
                 self.compare_list(group, true, digits, world, what)
@@ -148,6 +150,11 @@ class Stats:
         else:
             self.compare_found(finds, truth, c.get('round'), world, c)
         self.use([world])
+        words = ' '.join([self.part['ask'], self.problem.get('lead') or ''] + [p['ask'] for p in self.earlier()])
+        for which in ('sample', 'population'):
+            if any(what.startswith(which) for what in finds) and not re.search(rf'\b{which}', words, re.I):
+                self.say(f'the problem doesn\'t say "{which}"')
+                return self.from_setup()
         there = self.printed_numbers()
         for v in used:
             if v not in there:

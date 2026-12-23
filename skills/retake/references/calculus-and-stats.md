@@ -108,7 +108,7 @@ Related rates. Give the equations between the letters, and what is known at that
 
 - `equations` can be a list: `["V = (1/3)πr^{2}h", "r = h/2"]`. `constant`: letters that don't change.
 - Use the letters h, l, r to z, A, P, Q, S, V or θ, so that `dh/dt` can be read.
-- "How fast is it falling" asks for a positive number. Then write the answer like `It falls at $3/2$ ft/s, because $dy/dt = -3/2$` and use `"answer": 2`.
+- "How fast is it falling" asks for a positive number. Then write the answer like `It falls at $3/2$ ft/s, because $dy/dt = -3/2$`, with `"find": ["|dy/dt|", "dy/dt"]`.
 
 ## stats
 Works from the data.

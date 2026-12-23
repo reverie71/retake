@@ -20,7 +20,7 @@ Read these before you do or ask anything else:
 - `references/aiming.md`: how to name a mistake, and how to write a problem that catches it
 - `references/calculus-and-stats.md`: only when the test has calculus, statistics or probability
 
-They are in the folder this file is in. The commands below call that folder `SKILL_DIR`: put its full path there.
+They are in the folder this file is in. The commands below call that folder `SKILL_DIR`: put its full path there. On Windows, write `python` for `python3`, and `~/.cache/retake/Scripts/python` for `~/.cache/retake/bin/python`.
 
 ## 1. Pick the version
 
@@ -94,7 +94,7 @@ python3 "SKILL_DIR/scripts/check.py" "FOLDER/test.json"
 - Fix everything marked WRONG, then run it again. It ends with exit code 1 until then, which is normal. Work the problem again first: do not change the check to match the key.
 - If your math is right, the message says what the script needs, or `checks.md` does. Often the same line only has to be written another way.
 - Read each part marked "a person should read the setup" against the problem, word by word.
-- Look at each equation listed as not checked, each answer listed as "read by hand", and every `note` and `watch`, and check them by hand.
+- Check by hand each equation listed as not checked, each answer listed as "read by hand", and every `why`, `note` and `watch`. The script doesn't check words, or a number that stands alone in a sentence.
 - Read the notes at the end. Two answers in a row that are the same make a student doubt a right answer.
 - If there are older tests in the folder, add `--avoid OLD/test.json`.
 

@@ -501,8 +501,6 @@ class Text(Flowable):
                 t['scale'] = 1.
                 if w > width and 'box' in t:
                     t['scale'] = max(.5, (width - (w - t['w'])) / t['w'])
-                    if t['math'] not in SHRUNK:
-                        SHRUNK.append(t['math'])
                 line.append(t)
                 used += t['w'] * t['scale']
         flush()
@@ -517,6 +515,11 @@ class Text(Flowable):
     def natural_width(self):
         return sum(t['w'] for t in self.tokens)
 
+    def on_one_line(self, canvas, x, y):
+        """Draws it so that the line it stands on starts at x, y."""
+        self.wrapOn(canvas, self.natural_width() + 1, 0)
+        self.drawOn(canvas, x, y - self.height + self.first_line(self.width) + 1.5)
+
     def draw(self):
         c, top = self.canv, self.height - self.drop
         for line, up, h in self.lines:
@@ -524,6 +527,8 @@ class Text(Flowable):
             x = (self.width - sum(t['w'] * t['scale'] for t in line)) / 2 if self.center else 0.
             for t in line:
                 if 'box' in t:
+                    if t['scale'] < 1 and t['math'] not in SHRUNK:
+                        SHRUNK.append(t['math'])
                     c.saveState()
                     c.translate(x, y)
                     c.scale(t['scale'], t['scale'])

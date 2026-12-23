@@ -122,7 +122,7 @@ GOOD = {
                       '(1/y) dy = 2x dx', '∫ 1/y dy = ∫ 2x dx', 'ln|y| = x^{2} + C', 'y = Ce^{x^{2}}', '3 = Ce^{0}', 'C = 3'),
     'general solution': part('Find the general solution of $dy/dx = 3x^{2}$.', '$y = x^{3} + C$', {'type': 'fits', 'equations': 'dy/dx = 3x^{2}'}, 'dy = 3x^{2} dx', '∫ dy = ∫ 3x^{2} dx', 'y = x^{3} + C'),
     'ladder': part('A $10$ ft ladder leans on a wall. The bottom slides away at $2$ ft/s. How fast is the top falling when the bottom is $6$ ft from the wall?', 'It falls at $3/2$ ft/s: $dy/dt = -3/2$',
-                   {'type': 'rates', 'equations': 'x^{2} + y^{2} = 100', 'given': ['x = 6', 'dx/dt = 2'], 'find': 'dy/dt', 'answer': 2},
+                   {'type': 'rates', 'equations': 'x^{2} + y^{2} = 100', 'given': ['x = 6', 'dx/dt = 2'], 'find': ['|dy/dt|', 'dy/dt']},
                    ['x^{2} + y^{2} = 10^{2}', 'y = √(100 - 36) = 8'], '2x dx/dt + 2y dy/dt = 0', '2(6)(2) + 2(8) dy/dt = 0', 'dy/dt = -24/16 = -3/2'),
     'cone': part('Water fills a cone at $2$ cubic meters per minute. The radius is always half the height. How fast does the water rise when it is $4$ m deep?', '$dh/dt = 1/(2π) ≈ 0.16$ m/min',
                  {'type': 'rates', 'equations': ['V = (1/3)πr^{2}h', 'r = h/2'], 'given': ['h = 4', 'dV/dt = 2'], 'find': 'dh/dt', 'round': 2},
@@ -168,6 +168,12 @@ GOOD = {
                            '∫ x sin 2x dx = -(x/2) cos 2x + (1/4) sin 2x + C'),
     'trig substitution of u': part('Find $∫ (sin x)/((2 + cos x)^{2}) dx$.', '$1/(2 + cos x) + C$', I('∫ (sin x)/((2 + cos x)^{2}) dx'),
                                    'u = 2 + cos x', 'du = -sin x dx', '∫ (sin x)/((2 + cos x)^{2}) dx = -∫ u^{-2} du', '-∫ u^{-2} du = u^{-1} + C'),
+    'substitution, turned around': part('Find $∫ 2x(x^{2} + 1)^{3} dx$.', '$(x^{2} + 1)^{4}/4 + C$', I('∫ 2x(x^{2} + 1)^{3} dx'), {'work': 'x^{2} + 1 = u', 'why': 'So $du = 2x dx$.'},
+                                        '∫ 2x(x^{2} + 1)^{3} dx = ∫ u^{3} du = u^{4}/4 + C = (x^{2} + 1)^{4}/4 + C'),
+    'parallel tangent': part('Where is the tangent line to $y = x^{2}$ parallel to $y = 4x + 1$?', '$(2, 4)$', {'type': 'find', 'given': 'f(x) = x^{2}', 'find': '(2, f(2))'},
+                             {'work': 'dy/dx = 2x', 'why': 'The slope of $y = 4x + 1$ is $4$.'}, ['2x = 4', 'x = 2'], 'y = 2^{2} = 4'),
+    'area, formula first': part('Find the area under $f(x) = x^{2}$ from $x = 0$ to $x = 3$.', '$9$', I('∫_{0}^{3} x^{2} dx'),
+                                'A = ∫_{a}^{b} f(x) dx = ∫_{0}^{3} x^{2} dx = [x^{3}/3]_{0}^{3} = 9'),
     'events in words': part('Of $70$ seniors, $46$ drive. Find the probability that a senior drives.', '$23/35 ≈ 0.657$', {'type': 'value', 'compute': '46/70'},
                             'P(Drives | Senior) = 46/70 = 23/35', 'P(not Drives) = 1 - 23/35 = 12/35'),
     'expected value': part('A game pays $0$, $1$ or $5$ dollars with probability $0.5$, $0.3$ and $0.2$. Find $E(X)$.', '$E(X) = 1.3$', {'type': 'value', 'compute': '0(0.5) + 1(0.3) + 5(0.2)'},
@@ -218,6 +224,7 @@ PLANTED = [
     ('critical numbers', '$x = -1$ and $x = 3$', '$x = 3$'),
     ('critical numbers', "f'(x) = 3x^{2} - 6x - 9", "f'(x) = 3x^{2} - 6x - 8"),
     ('critical numbers', '3(x - 3)(x + 1) = 0', '3(x + 3)(x - 1) = 0'),
+    ('critical numbers', '3(x - 3)(x + 1) = 0', '3(x - 3)(x + 1)(x - 5) = 0'),
     ('critical numbers', '$x = 3$ or $x = -1$', '$x = 3$ or $x = 1$'),
     ('increasing', '$x < -2$ or $x > 2$', '$-2 < x < 2$'),
     ('increasing', "f'(x) = 3x^{2} - 12", "f'(x) = 6x^{2} - 24"),
@@ -272,6 +279,7 @@ PLANTED = [
     ('height from a rate', '= 3t^{2} - 4t + C', '= 6t^{2} - 4t + C'),
     ('height from a rate', '^C = 6', '^C = 4'),
     ('height from a rate', '^h(t) = 3t^{2} - 4t + 6', '^h(t) = 3t^{2} - 4t + 5'),
+    ('height from a rate', '^h(t) = 3t^{2} - 4t + 6', '^h(t) = 3t^{3} - 4t + 6'),
     ('height, on two lines', '^= 3t^{2} - 4t + C', '^= 3t^{2} + 4t + C'),
     ('height, on two lines', '^C = 6', '^C = 5'),
     ('y at a number', 'y(2) = (2^{2} - 3)^{4} = 1', 'y(2) = (2^{2} - 3)^{4} = 4'),
@@ -285,6 +293,7 @@ PLANTED = [
     ('separable', '^C = 3', '^C = 1'),
     ('general solution', '$y = x^{3} + C$', '$y = x^{3}$'),
     ('ladder', '$dy/dt = -3/2$', '$dy/dt = 3/2$'),
+    ('ladder', '$3/2$ ft/s', '$2/3$ ft/s'),
     ('ladder', '2(6)(2) + 2(8) dy/dt = 0', '2(6)(2) + 2(6) dy/dt = 0'),
     ('cone', '≈ 0.16$', '≈ 0.04$'),
     ('cone', '= πh^{3}/12', '= πh^{3}/6'),
@@ -310,6 +319,7 @@ PLANTED = [
     ('binomial', '= C(5, 3)(0.5)^{3}', '= C(5, 2)(0.5)^{2}'),
     ('conditional', 'P(A | B) = 0.25', 'P(A | B) = 0.2'),
     ('confidence interval', '(73.04, 76.96)', '(63.24, 86.76)'),
+    ('confidence interval', '(73.04, 76.96)', '(73.05, 76.96)'),
     ('inverse sine', '+ (4x)/(√(1 - 16x^{2}))$', '+ (4x)/(√(1 - 4x^{2}))$'),
     ('inverse sine', 'x · 4/(√(1 - (4x)^{2}))', 'x · 1/(√(1 - (4x)^{2}))'),
     ('volume between curves', '$64π/15$', '$16π/15$'),
@@ -324,6 +334,13 @@ PLANTED = [
     ('by parts twice', 'v = (1/2) sin 2x', 'v = 2 sin 2x'),
     ('trig substitution of u', 'du = -sin x dx', 'du = sin x dx'),
     ('trig substitution of u', '= -∫ u^{-2} du', '= ∫ u^{-2} du'),
+    ('substitution, turned around', 'x^{2} + 1 = u', 'x^{2} - 1 = u'),
+    ('substitution, turned around', '= u^{4}/4 + C', '= u^{4}/3 + C'),
+    ('parallel tangent', '$(2, 4)$', '$(4, 2)$'),
+    ('parallel tangent', 'dy/dx = 2x', 'dy/dx = 3x'),
+    ('parallel tangent', '^x = 2', '^x = 3'),
+    ('parallel tangent', 'y = 2^{2} = 4', 'y = 2^{2} = 5'),
+    ('area, formula first', '[x^{3}/3]', '[x^{3}/2]'),
     ('events in words', '$23/35 ≈ 0.657$', '$23/35 ≈ 0.667$'),
     ('events in words', '= 46/70 = 23/35', '= 46/70 = 23/36'),
     ('expected value', '$E(X) = 1.3$', '$E(X) = 2$'),
@@ -384,6 +401,10 @@ class Calculus(unittest.TestCase):
         for line in self.lines[:len(GOOD)]:
             with self.subTest(line):
                 self.assertIn('s  ok  ', line)
+
+    def test_a_number_from_nowhere_is_listed(self):
+        self.assertEqual(check(GOOD['tangent line'])[1].unchecked, [])
+        self.assertIn(('step 1', 'x = 4', 'nothing before it gives this'), check(change(GOOD['tangent line'], 'x = 3', 'x = 4'))[1].unchecked)
 
     def test_planted_mistakes_are_caught(self):
         for line in self.lines[len(GOOD):]:

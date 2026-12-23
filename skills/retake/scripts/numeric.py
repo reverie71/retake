@@ -246,7 +246,10 @@ class Binomial:
         k = int(round(x))
         if abs(x - k) > 1e-9 or not 0 <= k <= self.n:
             return 0.0
-        return math.comb(self.n, k) * self.p ** k * (1 - self.p) ** (self.n - k)
+        n, p = self.n, self.p
+        if n > 1000 and 0 < p < 1:                                  # the number of ways is too big to hold
+            return math.exp(math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1) + k * math.log(p) + (n - k) * math.log(1 - p))
+        return math.comb(n, k) * p ** k * (1 - p) ** (n - k)
 
     def below(self, x, include=True):
         if x == math.inf:

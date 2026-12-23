@@ -52,7 +52,7 @@ def tokenize(text):
         raise MathError('this math is too long for one line')
     if re.search(r'[(⟨]\s*-?\d{1,3},\d{3}\s*[)⟩]', text):
         raise MathError(f'"{text}" could be a pair or a thousands comma: put a space after the comma in a pair')
-    text = text.replace('\\%', '%')
+    text = text.replace('\\%', '%').replace('...', '…')
     text = ''.join(unicodedata.normalize('NFD', ch) if unicodedata.normalize('NFD', ch)[1:] in ('\u0304', '\u0302') else ch for ch in text)
     text = re.sub(r'_([A-Za-z0-9])', r'_{\1}', text.replace('′', "'").replace('’', "'"))
     text = re.sub(r"([A-Za-z])(?=[A-Za-z](?:'|[\u0304\u0302]))", r'\1 ', text)
@@ -357,7 +357,10 @@ def parse(text):
     tokens = tokenize(text)
     if not tokens:
         raise MathError('there is no math here')
-    return Parser(tokens).parse()
+    try:
+        return Parser(tokens).parse()
+    except RecursionError:
+        raise MathError('this math has too many brackets inside each other')
 
 
 def show(e):
@@ -534,7 +537,7 @@ class World:
         self.degrees = degrees
         self.sequences = dict(sequences or {})
         self.functions = dict(functions or {})
-        self.kind = kind                                            # 'true' or 'rejected' when it holds a possible solution
+        self.kind = kind                                            # 'true' or 'rejected' when it holds a possible solution, 'place' for a point on a curve
         self.sign = 1                                               # which way ± goes
         self.complex = False                                        # may √ of a negative number give i?
         self.nudge = {}                                             # id(atom) -> value, to see how much rounding matters
@@ -726,6 +729,8 @@ def _function(e, w):
         if power == -1:
             if name in ('sin', 'cos', 'tan'):
                 return _function(Expr('atom', 'arc' + name), w)
+            if name + '^{-1}' in w.functions:
+                return w.functions[name + '^{-1}']
             raise MathError(f'{name}^(-1) could mean two things: write it another way')
         plain = _function(e.args[0], w)
         k = real(evaluate(e.args[1], w))
@@ -978,24 +983,46 @@ def value(text, world=None):
     return evaluate(parse(text) if isinstance(text, str) else text, world or World())
 
 
-UNDEFINED = (ValueError, ZeroDivisionError, OverflowError)            # MathError is a ValueError
+UNDEFINED = (ValueError, ZeroDivisionError, OverflowError, RecursionError)       # MathError is a ValueError. The last one is a rule that uses itself
 
 
 # ---------------------------------------------------------------- comparing
-def rounding_room(e, w):
-    """How far a rounded value may be from the true one. '2.24' stands for anything from 2.235 to 2.245."""
+def _ends(e, w):
+    """What a value becomes at the two ends of what each rounded number in it stands for. '2.24' is anything from 2.235 to 2.245."""
     numbers = [x for x in walk(e) if is_number(x)]
     decimals = [x for x in numbers if '.' in x.args[0]]
-    base, room = evaluate(e, w), 0.0
     for x in decimals or numbers:
         text = x.args[0].replace(',', '')
         half = .5 * 10 ** -(len(text.split('.')[1]) if '.' in text else 0)
-        w.nudge = {id(x): float(text) + half}
-        try:
-            room += gap(evaluate(e, w), base)
-        finally:
-            w.nudge = {}
-    return room * (1 + 1e-6) + 1e-9
+        ends = []
+        for v in (float(text) + half, float(text) - half):
+            w.nudge = {id(x): v}
+            try:
+                ends.append(evaluate(e, w))
+            except (ValueError, ZeroDivisionError, OverflowError):          # log 0.0 has only one end
+                pass
+            finally:
+                w.nudge = {}
+        yield ends
+
+
+def rounding_room(e, w):
+    """How far a rounded value may be from the true one."""
+    base = evaluate(e, w)
+    return sum(max((gap(v, base) for v in ends), default=0.0) for ends in _ends(e, w)) * (1 + 1e-6) + 1e-9
+
+
+def rounds_to(e, v, true, w):
+    """Is v, the value of this tree, the true value with some rounding? Each number of a pair has its own room: (73.05, 76.96) is not (73.04, 76.96)."""
+    pair = lambda x: x.v if isinstance(x, Vec) else (x.real, x.imag) if isinstance(x, complex) else (x,)
+    base, want = pair(evaluate(e, w)), pair(true)
+    if len(base) == 1 or not len(base) == len(want) == len(pair(v)):
+        return gap(v, true) <= rounding_room(e, w)
+    rooms = [0.0] * len(base)
+    for ends in _ends(e, w):
+        for k, b in enumerate(base):
+            rooms[k] += max((abs(pair(x)[k] - b) for x in ends), default=0.0)
+    return all(abs(p - q) <= room * (1 + 1e-6) + 1e-9 for p, q, room in zip(pair(v), want, rooms))
 
 
 def compare(op, a_tree, b_tree, w):
@@ -1003,7 +1030,7 @@ def compare(op, a_tree, b_tree, w):
     if op == '=':
         return close(a, b, w.tolerance)
     if op == '≈':
-        return gap(a, b) <= rounding_room(b_tree, w)
+        return rounds_to(b_tree, b, a, w)
     if op == '≠':
         return not close(a, b, w.tolerance)
     a, b = real(a), real(b)
@@ -1011,14 +1038,18 @@ def compare(op, a_tree, b_tree, w):
     return {'<': a < b, '>': a > b, '≤': a <= b + slack, '≥': a >= b - slack}[op]
 
 
+def signs(*xs):
+    """The two ways to read these trees when there is a ± in them."""
+    return (1, -1) if any(x.tag in ('unary', 'binary') and x.args[0] in ('±', '∓') for e in xs for x in walk(e)) else (1,)
+
+
 def holds(xs, ops, w):
     """Is the chain true in this world? With ±, both signs must work, or either one when x is a possible solution."""
     names = [a for x in xs for a in atoms(x)]
-    w.complex = 'i' in names and 'i' not in w.values
-    both = any(x.tag in ('unary', 'binary') and x.args[0] in ('±', '∓') for e in xs for x in walk(e))
+    w.complex = 'i' in names and 'i' not in w.values or w.kind == 'true' and any(isinstance(v, complex) and v.imag for v in w.values.values())
     results = []
     try:
-        for w.sign in ((1, -1) if both else (1,)):
+        for w.sign in signs(*xs):
             results.append(all(compare(op, p, q, w) for op, p, q in zip(ops, xs, xs[1:])))
     finally:
         w.sign, w.complex = 1, False
@@ -1027,11 +1058,10 @@ def holds(xs, ops, w):
 
 def every_value(e, w):
     """The values of a tree: two of them when it has a ±."""
-    both = any(x.tag in ('unary', 'binary') and x.args[0] in ('±', '∓') for x in walk(e))
     out = []
     w.complex = 'i' in atoms(e) and 'i' not in w.values
     try:
-        for w.sign in ((1, -1) if both else (1,)):
+        for w.sign in signs(e):
             v = evaluate(e, w)
             if not any(close(v, u) for u in out):
                 out.append(v)

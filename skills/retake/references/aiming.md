@@ -44,7 +44,7 @@ Before you write the key, read the answers in a row and look for a pattern. Chan
 
 Let the student decide what to do. If the method depends on one word, like "sample", have at least one part that describes the situation without that word: "10 apples picked at random from the harvest. Estimate the standard deviation of the whole harvest."
 
-In a full test, have at least one part that works backward, like finding $P(A ∩ B)$ from $P(A ∪ B)$. 
+In a full test, have at least one part that works backward, like finding $P(A ∩ B)$ from $P(A ∪ B)$.
 
 A "find the mistake" problem prints the mistake, so it can give the other parts away. Keep it away from the parts that practice the same thing. Show two students' work and ask about each one, or don't say that the answer is wrong. Sometimes both are right.
 
