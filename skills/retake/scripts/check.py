@@ -1067,7 +1067,7 @@ class PartCheck:
         about_x = solving and any(var in letters(x) for x in xs)
         if about_x:
             if not true and false:
-                if where != 'ask':
+                if where != 'ask' and not soft:
                     self.out.fail(f'{where}: "{text}" is not true for any solution')
             elif not true:
                 skip(why or 'undefined')

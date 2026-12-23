@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from reportlab.platypus import Flowable, KeepTogether, SimpleDocTemplate, Spacer, Table, TableStyle
 except ImportError:
-    sys.exit('The PDFs need reportlab. Install it with:  python3 -m pip install reportlab')
+    sys.exit('The PDFs need reportlab. Install it with:  python3 -m pip install reportlab  (or run this file with uv)')
 
 from reportlab.lib import colors
 

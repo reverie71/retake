@@ -2,7 +2,7 @@
 name: retake
 description: Makes a math practice test aimed at the mistakes a student actually makes, plus a step-by-step answer key that a script checks. Works from one typed sentence ("I keep messing up negatives when factoring") or from photos or PDFs of graded quizzes. Use when someone wants a practice test, practice quiz, extra problems, or help studying for a math quiz, test or final, or shares graded math work and wants to do better next time.
 argument-hint: "[what you keep getting wrong, or the graded quiz files]"
-allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/check.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" *)
+allowed-tools: Read(/${CLAUDE_SKILL_DIR}/**) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/check.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" *)
 license: MIT
 compatibility: Needs Python 3.9 or newer, and reportlab for the PDFs.
 ---
@@ -12,6 +12,15 @@ compatibility: Needs Python 3.9 or newer, and reportlab for the PDFs.
 Make two PDFs: a practice test, and its answer key. Every problem is new and aims at something the student got wrong.
 
 Covers algebra, exponents and radicals, logs, trig, polar, sequences, vectors, complex numbers and word problems that turn into those. For calculus, statistics, proofs or another subject, say that the script can't check it, and ask if the student still wants it.
+
+## 0. Read these first
+
+Read all three before you do or ask anything else:
+- `references/test-format.md`: the file format, how to write math, and figures
+- `references/checks.md`: how each answer gets checked
+- `references/aiming.md`: how to name a mistake, and how to write a problem that catches it
+
+They are in `${CLAUDE_SKILL_DIR}`.
 
 ## 1. Pick the version
 
@@ -29,25 +38,21 @@ If the work is a test or quiz that has not been handed back yet, or one the stud
 ## 2. Find the mistakes (full version)
 
 1. Look at every page of the graded work. Convert HEIC photos first (on a Mac: `sips -s format jpeg IN.heic --out OUT.jpg`). If a page can't be read, say which one and ask for a better photo.
-2. For each place that lost points, work the problem yourself, then find the first line where the student's work goes wrong. Read `references/aiming.md` for how to name it.
+2. For each place that lost points, work the problem yourself, then find the first line where the student's work goes wrong. Name it the way `aiming.md` says.
 3. Show a short list: the problem, what went wrong, and how sure you are. Separate slips from things they don't know how to do yet.
-4. Ask once: is this list right, and is there anything on the next test that isn't here? Wait for the answer.
+4. Ask once: is this list right, and is there anything on the next test that isn't here? Use the AskUserQuestion tool if you have it. Wait for the answer.
 
 Never guess at handwriting you can't read, and never list a mistake you didn't see.
 
 ## 3. Write the problems
 
-Make a folder named after the test in the current directory, and write `test.json` in it.
-
-Before writing, read:
-- `references/test-format.md`: the file format, how to write math, and figures
-- `references/checks.md`: how each answer gets checked
-- `references/aiming.md`: how to write a problem that catches a mistake
+Make a folder named after the test in the current directory, and write `test.json` in it with the Write tool.
 
 Rules:
 - Every number is new. Never copy a problem from the graded work, a textbook or an older test.
 - Every mistake gets at least 2 parts, and the list in `misses` names it in plain words.
 - The test shows only the title and the problems. Hints, mistakes and topic names go in the key.
+- Put short parts side by side with `columns` 2 or 3. Don't leave one problem alone on the last page.
 - Solve each problem yourself before writing the key. Pick numbers that work out cleanly unless the class uses a calculator.
 - Every step has `work` and a short `why`. A student who missed the problem should be able to follow it alone.
 - Every `watch` names the exact wrong answer this mistake leads to.
@@ -72,9 +77,10 @@ Go on only when it says `RESULT: everything that was checked is right`.
 python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" "FOLDER/test.json"
 ```
 
-If it says reportlab is missing:
-1. If `uv` is installed, run `uv run "${CLAUDE_SKILL_DIR}/scripts/build.py" "FOLDER/test.json"`.
-2. Otherwise ask the student if you may install it, then run `python3 -m pip install --user reportlab`. If Python refuses, make a virtual environment in the folder and install it there.
+If it says reportlab is missing, use the first of these that works, with the same arguments:
+1. `~/.cache/retake/bin/python "${CLAUDE_SKILL_DIR}/scripts/build.py"`, if that Python exists from last time.
+2. `uv run "${CLAUDE_SKILL_DIR}/scripts/build.py"`, if `uv` is installed.
+3. Ask the student if you may install reportlab. If yes, run `python3 -m venv ~/.cache/retake && ~/.cache/retake/bin/python -m pip install reportlab`, then go back to 1.
 
 ## 6. Look at every page
 

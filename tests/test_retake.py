@@ -150,6 +150,13 @@ class Checker(unittest.TestCase):
                 self.assertNotEqual(before, json.dumps(p, ensure_ascii=False), 'the mistake was not put in')
                 self.assertFalse(C.check_test({'title': 'x', 'problems': [{**problem, 'parts': [p]}]}).ok)
 
+    def test_watch_may_show_a_wrong_answer(self):
+        for name, text in [('linear', '$x = 32.5$ comes from a sign that got lost: $2x - 3 = 5x + 9$.'), ('flip', '$x < -2$ forgets to flip.'),
+                           ('expand', '$(2x - 5)^{2} = 4x^{2} + 25$ has no middle term.')]:
+            with self.subTest(name):
+                report, _ = run(dict(GOOD[name], watch=text))
+                self.assertTrue(report.ok, report.text())
+
     def test_reused_problem_is_caught(self):
         old = '$-2x^{2} - 6x + 56$'
         self.assertFalse(C.check_test(EXAMPLE, [old]).ok)
