@@ -72,6 +72,23 @@ GOOD = {
                        {'type': 'sequence', 'given': {'formula': 't_{n} = 4n + 3'}, 'find': 'which', 'where': 't_{n} > 100'}),
     'kind': part('Arithmetic, geometric or neither? $2$, $6$, $18$, $54$', 'Geometric, $r = 3$',
                  {'type': 'sequence', 'given': {'terms': ['2', '6', '18', '54']}, 'find': 'kind'}),
+    'perfect square': part('Factor $4x^{2} - 20x + 25$.', '$(2x - 5)^{2}$', {'type': 'equal', 'expression': '4x^{2} - 20x + 25', 'form': 'factored'},
+                           '4x^{2} - 20x + 25 = (2x - 5)^{2}'),
+    'formula, then which term': part('For $0$, $5$, $16$, $33$, $56$, ..., write a formula. Then find which term is $385$.', '$t_{n} = 3n^{2} - 4n + 1$, and $n = 12$',
+                                     [{'type': 'sequence', 'given': {'terms': ['0', '5', '16', '33', '56']}, 'find': 'formula', 'answer': 1},
+                                      {'type': 'sequence', 'given': {'terms': ['0', '5', '16', '33', '56']}, 'find': 'which', 'where': 't_{n} = 385', 'answer': 2}],
+                                     't_{n} = 3n^{2} - 4n + 1', '3n^{2} - 4n - 384 = (n - 12)(3n + 32) = 0', 'n = 12'),
+    'which listed term': part('$0$, $5$, $16$, $33$, $56$, ... Which term is $385$?', '$n = 12$',
+                              {'type': 'sequence', 'given': {'terms': ['0', '5', '16', '33', '56']}, 'find': 'which', 'where': 't_{n} = 385'}),
+    'two terms': part('An arithmetic sequence has $t_{4} = 11$ and $t_{9} = -14$. Find a formula.', '$t_{n} = 31 - 5n$', {'type': 'fits', 'equations': ['t_{4} = 11', 't_{9} = -14']},
+                      'd = (-14 - 11)/(9 - 4) = -5', 't_{1} = 11 - 3(-5) = 26', 't_{n} = 26 - 5(n - 1) = 31 - 5n'),
+    'two names': part('Write $(-4, 300°)$ with $r > 0$, then with $r < 0$ and a negative angle.', '$(4, 120°)$ and $(-4, -60°)$',
+                      {'type': 'point', 'given': '(-4, 300°)', 'forms': [['r > 0'], ['r < 0', '-360° < θ < 0°']]}, '~$(-4, 300°) = (4, 120°)$', '~Keep $r = -4$: $300° - 360° = -60°$'),
+    'rounded angle': part('Convert $(-3, -7)$ to polar, with $θ$ to the nearest degree.', '$r = √58$, $θ ≈ 247°$',
+                          [{'type': 'value', 'compute': '√((-3)^{2} + (-7)^{2})', 'answer': 1}, {'type': 'value', 'compute': 'tan^{-1}((-7)/(-3)) + 180', 'round': 0, 'answer': 2}],
+                          'tan^{-1}(7/3) ≈ 66.80°', '~$θ ≈ 180° + 66.80° = 246.80°$, so $247°$'),
+    'fixed point': part('A loan grows 1.5% a month and \\$250 is paid each month. What balance stays the same?', 'About $16666.67$',
+                        {'type': 'value', 'compute': '250/0.015', 'round': 2}, 'b = 1.015b - 250', '0.015b = 250', 'b = 250/0.015 ≈ 16666.67'),
     'match': dict(part('Match each equation to its graph. (i) $r = 3 sin θ$ (ii) $r = 3$', '(i) B, (ii) A',
                        {'type': 'match', 'equations': {'i': 'r = 3 sin θ', 'ii': 'r = 3'}}),
                   figure={'type': 'row', 'figures': [{'type': 'polar', 'title': 'A', 'curves': ['r = 3']},
@@ -90,6 +107,13 @@ BAD = [
     ('complex', 'answer', '$-5 + 2i$'), ('same point', 'answer', '$(-4, 210°)$'), ('same point', 'answer', '$(-4, 210°)$, $(4, -30°)$ and $(4, 390°)$'),
     ('recursive', 'answer', '$t_{1} = 3$ and $t_{n+1} = t_{n} + 3$'), ('sum', 'answer', '$43$'), ('which term', 'answer', 'Term $24$'),
     ('kind', 'answer', 'Arithmetic, $d = 4$'), ('kind', 'answer', 'Geometric, $r = 4$'), ('match', 'answer', '(i) A, (ii) B'),
+    ('perfect square', 'answer', '$(2x + 5)^{2}$'), ('perfect square', 'answer', '$4x(x - 5) + 25$'), ('perfect square', 'answer', '$-(4x(5 - x) - 25)$'),
+    ('formula, then which term', 'answer', '$t_{n} = 3n^{2} - 4n + 1$, and $n = 11$'), ('formula, then which term', 1, 't_{n} = 3n^{2} + 4n + 1'),
+    ('formula, then which term', 2, '3n^{2} - 4n - 384 = (n - 12)(3n + 30) = 0'), ('formula, then which term', 3, 'n = 13'),
+    ('which listed term', 'answer', '$n = 13$'), ('two terms', 'answer', '$t_{n} = 26 - 5n$'), ('two terms', 3, 't_{n} = 26 - 5(n - 1) = 21 - 5n'),
+    ('two names', 'answer', '$(4, 120°)$ and $(-4, 60°)$'), ('two names', 2, '~Keep $r = -5$: $300° - 360° = -60°$'),
+    ('fixed point', 1, 'b = 1.015b - 350'), ('fixed point', 2, '0.015b = 350'),
+    ('rounded angle', 2, '~$θ ≈ 180° + 66.80° = 264.80°$, so $247°$'),
 ]
 
 # mistakes put into the example: (part, 'answer', 'work' or 'why', old text, new text)
@@ -164,6 +188,23 @@ class Checker(unittest.TestCase):
     def test_miss_that_is_never_practiced(self):
         report, _ = run(GOOD['flip'], misses=[{'id': 'sign', 'what': 'Not flipping the sign'}])
         self.assertFalse(report.ok)
+
+    def test_contrast_parts_do_not_count_as_practice(self):
+        misses = [{'id': 'sign', 'what': 'Not flipping the sign', 'source': 'Quiz 1', 'wrote': '$x < 2$'}]
+        report, _ = run(dict(GOOD['flip'], contrast='sign'), misses=misses)
+        self.assertFalse(report.ok)
+        both = {'title': 'x', 'misses': misses, 'problems': [{'parts': [dict(GOOD['flip'], aims='sign'), dict(GOOD['linear'], contrast='sign')]}]}
+        report = C.check_test(both)
+        self.assertTrue(report.ok, report.text())
+        self.assertIn('Not flipping the sign: 1a (and 1b, where the trap is not there)', report.text())
+        with self.assertRaises(C.BadTest):
+            run(dict(GOOD['flip'], contrast='sign', aims='sign'), misses=misses)
+
+    def test_a_sketch_needs_a_drawing_in_the_key(self):
+        p = part('Sketch $y = 2x$.', 'A line', {'type': 'none', 'why': 'asks for a sketch'})
+        self.assertFalse(run(p)[0].ok)
+        p['steps'].append({'figure': {'type': 'plane', 'x': [-3, 3], 'y': [-3, 3], 'curves': ['y = 2x']}})
+        self.assertTrue(run(p)[0].ok)
 
     def test_no_check_is_never_called_checked(self):
         _, p = run(part('Sketch $y = x^{2}$.', 'A parabola', {'type': 'none', 'why': 'asks for a sketch'}))

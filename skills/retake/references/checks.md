@@ -117,6 +117,8 @@ The same place, written another way.
 
 - `given` has `terms`, a `formula`, or a `rule` with its `start`. Add `"first": 0` if the terms start at 0.
 - `find` is `formula`, `rule` (the answer gives the first term and the rule), `terms` or `sum` (with `which`), `which` (the first term where `where` is true, like `"t_{n} > 1000"`), or `kind` (arithmetic, geometric or neither).
+- For "find a formula, then find which term is 385", use both checks, `formula` first.
+- When the problem gives only two terms, like $t_{4} = 11$ and $t_{9} = -14$, use `fits` with those two equations.
 
 ## match
 Match equations to graphs titled A, B, C in a `row` figure. The answer is written `(i) B, (ii) A`.

@@ -63,7 +63,10 @@ class Stats:
             used, truth = xs + ys, lambda what: numeric.line_of_best_fit(xs, ys, what)
             world.values.update({'x\u0304': math.fsum(xs) / len(xs), 'y\u0304': math.fsum(ys) / len(ys), 'n': float(len(xs)), 'r': truth('correlation')[0]})
             self.say(f'{len(xs)} pairs')
-        self.compare_found(finds, truth, c.get('round'), world, c)
+        if set(finds) == {'slope', 'intercept'} and len(self.chosen(c)) == 1:
+            self.compare_fit(self.chosen(c)[0], *(truth(what)[0] for what in ('slope', 'intercept')), c.get('round'), world)
+        else:
+            self.compare_found(finds, truth, c.get('round'), world, c)
         self.use([world])
         there = self.printed_numbers()
         for v in used:
@@ -72,6 +75,17 @@ class Stats:
                 return self.from_setup()
             there.remove(v)
         return self.from_problem()
+
+    def compare_fit(self, text, slope, intercept, digits, world):
+        """The answer is the whole line, like ŷ = 2.9x + 0.3."""
+        xs, _ = M.chain(parse(text))
+        if 'x' not in M.letters(xs[-1]):
+            raise MathError('write the line like $ŷ = 2x + 1$, or give the slope and the intercept as two answers')
+        at = lambda x: M.real(M.evaluate(xs[-1], world.copy(x=x)))
+        room = 1e-7 if digits is None else .5 * 10 ** -digits + 1e-9
+        if abs(at(0.0) - intercept) > room or abs(at(1.0) - at(0.0) - slope) > room:
+            show = nice if digits is None else lambda v: f'{v:.{digits}f}'
+            self.out.fail(f'the key says {text}, but the slope should be {show(slope)} and the intercept {show(intercept)}')
 
     def check_probability(self, c):
         """Work out things like P(X < 85) for a normal distribution, or P(X = 3) for a binomial one."""

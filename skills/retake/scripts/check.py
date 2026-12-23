@@ -51,9 +51,9 @@ FORMS = {'factored', 'expanded', 'no_variable_in_denominator', 'no_radical_in_de
          'simple_radicals', 'single_log', 'lowest_terms'}
 KEYS = {
     'test': {'title', 'angles', 'misses', 'avoid', 'problems', 'subtitle'},
-    'miss': {'id', 'what', 'source', 'original'},
+    'miss': {'id', 'what', 'source', 'original', 'wrote'},
     'problem': {'title', 'lead', 'note', 'columns', 'figure', 'parts'},
-    'part': {'ask', 'room', 'figure', 'aims', 'answer', 'steps', 'watch', 'check', 'let'},
+    'part': {'ask', 'room', 'figure', 'aims', 'contrast', 'answer', 'steps', 'watch', 'check', 'let'},
     'step': {'work', 'why', 'heading', 'note', 'figure', 'text', 'only'},
 }
 
@@ -127,7 +127,7 @@ class Report:
 
     def as_dict(self):
         return {'title': self.title, 'ok': self.ok, 'wrong': self.wrong, 'notes': self.notes,
-                'misses': [{'id': i, 'what': w, 'parts': p} for i, w, p in self.misses],
+                'misses': self.misses,
                 'parts': [{'part': p.name, 'level': p.level, 'how': p.how, 'wrong': p.wrong, 'equations_true': p.true,
                            'equations_not_checked': p.unchecked} for p in self.parts]}
 
@@ -140,7 +140,7 @@ class Report:
             out += [f'  {"":<{width}}         -> {w}' for w in p.wrong]
         if self.misses:
             out += ['', 'What was missed, and where it is practiced:']
-            out += [f'  {what}: {", ".join(parts) or "nowhere"}' for _, what, parts in self.misses]
+            out += [f'  {m["what"]}: {practiced(m) or "nowhere"}' for m in self.misses]
         out += ['', f'Answers: {self.count(FROM_PROBLEM)} worked out from the problem, {self.count(FROM_SETUP)} checked from a '
                     f'setup, {self.count(WORKS)} tried in the problem, {self.count(NOT_CHECKED)} not checked']
         skipped = [(p.name, *u) for p in self.parts for u in p.unchecked]
@@ -151,6 +151,11 @@ class Report:
         out += [f'WRONG: {w}' for w in self.wrong]
         out += ['', 'RESULT: everything that was checked is right' if self.ok else f'RESULT: {wrong} thing{"s" * (wrong != 1)} to fix']
         return '\n'.join(out)
+
+
+def practiced(miss):
+    """1a, 2b (and 2c, where the mistake does no harm)"""
+    return ', '.join(miss['parts']) + (f' (and {", ".join(miss["contrast"])}, where the trap is not there)' if miss['contrast'] else '')
 
 
 # ---------------------------------------------------------------- is the file written the right way?
@@ -196,9 +201,12 @@ def validate(test):
                 bad = set(as_list(c.get('form'))) - FORMS
                 if bad:
                     raise BadTest(f'{name}: "{sorted(bad)[0]}" is not a form (allowed: {", ".join(sorted(FORMS))})')
-            for a in as_list(part.get('aims')):
-                if a not in ids:
-                    raise BadTest(f'{name} aims at "{a}", which is not the id of a miss')
+            for key in ('aims', 'contrast'):
+                for a in as_list(part.get(key)):
+                    if a not in ids:
+                        raise BadTest(f'{name} has "{a}" in "{key}", which is not the id of a miss')
+            if set(as_list(part.get('aims'))) & set(as_list(part.get('contrast'))):
+                raise BadTest(f'{name}: the same miss is in "aims" and in "contrast". It is "aims" when the mistake gives a wrong answer here')
             for where, text in [('ask', part['ask']), ('answer', part['answer']), ('watch', part.get('watch'))]:
                 if (text or '').replace('\\$', '').count('$') % 2:
                     raise BadTest(f'{name}: a $ is not closed in the {where} (a price is written \\\\$5 in the file)')
@@ -210,14 +218,17 @@ class PartCheck(Calculus, Stats):
         self.name, self.part, self.problem, self.degrees = name, part, problem, degrees
         self.out = Part(name)
         self.random = random.Random('retake ' + name)
-        self.given_text = [s for s in spans(part['ask']) + spans(problem.get('lead'))]
+        self.given_text = [s.strip().lstrip('=≈') for s in spans(part['ask']) + spans(problem.get('lead'))]
         self.figures = figures_of(part, problem)
-        self.answers = spans(part['answer'])
+        self.answers = ['ξ ' + s if s.strip()[:1] in ('=', '≈') else s for s in spans(part['answer'])]     # "p-value $≈ 0.05$"
         self.worlds = [self.world()]
         self.levels = []
         self.guessed = {}                                           # letters given a value by a line in the key
         self.later = []                                             # lines to try again once more letters have values
         self.region = None                                          # for an inequality: where it is true
+        self.options = []                                           # a point with two names: a line about r or θ can be about either
+        self.terms = []                                             # "which term is 385?": the sequence at other n's
+        self.late = False                                           # are the lines in self.later being tried again?
         self.bodies = {}                                            # the functions that were given: {'f': ('x', tree)}
         checks = [v for c in as_list(part['check']) for v in c.values()]
         self.calc = uses_calculus(self.given_text + self.answers + [t for s in part['steps'] for t, _ in work_lines(s)] +
@@ -663,8 +674,10 @@ class PartCheck(Calculus, Stats):
             if x.tag == 'pow' and (M.exact(x.args[1]) or Fraction(1, 2)).denominator == 1:
                 return factors(x.args[0])
             return [x]
-        fs = factors(e)
-        if len(fs) == 1 and M.unwrap(fs[0]).tag == 'binary':
+        fs, top = factors(e), M.unwrap(e)
+        while top.tag == 'unary':
+            top = M.unwrap(top.args[1])
+        if top.tag == 'binary' and top.args[0] != '·':
             self.out.fail('the answer is a sum, so it is not factored')
             return
         for f in fs:
@@ -761,6 +774,8 @@ class PartCheck(Calculus, Stats):
             x = next(iter({n for n in letters(body) if n not in world.values and n not in 'ei'}))
             tries = [self.random.uniform(-3, 3) for _ in range(4)]
             self.use([world.copy(**{x: v, rules[0]: world.functions[rules[0]](v)}) for v in tries])
+        elif world.sequences and 'n' not in world.values:           # t_{n} = 3n + 1 should be true for every n
+            self.use([world.copy(n=float(n)) for n in (2, 3, 5)])
         else:
             self.use([world])
         self.say(f'fits {len(conditions)} condition{"s" * (len(conditions) != 1)}')
@@ -773,6 +788,7 @@ class PartCheck(Calculus, Stats):
         if name.tag == 'sub' and len(letters(name.args[1])) == 1:
             n = next(iter(letters(name.args[1])))
             world.sequences[name.args[0].args[0]] = lambda k: M.evaluate(body, world.copy(**{n: float(k)}))
+            world.functions[name.args[0].args[0]] = world.sequences[name.args[0].args[0]]     # t(4) means t_{4}
         elif len(free) == 1:
             x = next(iter(free))
             world.functions[show(name)] = lambda v: M.evaluate(body, world.copy(**{x: v}))
@@ -812,6 +828,10 @@ class PartCheck(Calculus, Stats):
             self.say('same point')
         x, y = place.v if isinstance(place, Vec) else (place.real, place.imag)
         full = world.from_radians(2 * math.pi)
+        for s in [text] + self.answers:
+            pair = next((g.args[1].args for g in M.walk(parse(s)) if g.tag == 'group' and g.args[1].tag == 'list' and len(g.args[1].args) == 2), None)
+            if pair and M.is_angle(pair[1], world):
+                self.options.append(self.world(r=M.evaluate(pair[0], world), θ=M.evaluate(pair[1], world), x=x, y=y))
         self.use([self.world(**{'r': math.hypot(x, y), 'θ': world.from_radians(math.atan2(y, x)) % full, 'x': x, 'y': y})])
         return self.source(text)
 
@@ -877,7 +897,13 @@ class PartCheck(Calculus, Stats):
         elif find == 'which':
             xs, ops = chain(parse(c['where']))
             hit = None
-            for n in range(first, 5000 if not known else last + 1):
+            if known:                                               # go on after the listed terms, with the formula if it was checked
+                proven = self.levels == [FROM_PROBLEM] and not self.out.wrong
+                f = self.worlds[0].sequences.get(name) if proven else continue_pattern(f, first, last)
+                if f is None:
+                    raise MathError(f'only {known} terms are given: put a check with "find": "formula" before this one')
+                better = f
+            for n in range(first, 5000):
                 w = self.world(**{'n': float(n)})
                 w.sequences[name] = f
                 try:
@@ -914,7 +940,12 @@ class PartCheck(Calculus, Stats):
             raise MathError('"find" should be formula, rule, terms, sum, which or kind')
         base = self.world(**world.values)
         base.sequences[name] = better
-        if 'n' in base.values or 'n' in self.worlds[0].values:
+        if find == 'which':
+            old = self.worlds[0]
+            for k, v in old.values.items():
+                base.values.setdefault(k, v)
+            self.worlds, self.terms = [base], [base.copy(n=float(n)) for n in (first + 1, first + 2, first + 4)]
+        elif 'n' in base.values or 'n' in self.worlds[0].values:
             self.use([base])
         else:                                                       # a line with n in it should be true for every n
             self.use([base.copy(n=float(n)) for n in (first + 1, first + 2, first + 4)
@@ -991,13 +1022,20 @@ class PartCheck(Calculus, Stats):
             for t in (st.get('why'), st.get('note'), st.get('text'), st.get('heading')):
                 for s in spans(t):
                     self.line(s, where + ' words', quiet=not re.search('[=<>≤≥≈]', s))
-        for args in self.later:                                     # now that every letter in the key has its value
-            self.statement(*args, again=True)
+            self.try_later()
+        self.try_later(again=True)                                  # now that every letter in the key has its value
         self.leftovers()
         for s in self.answers:
             self.line(s, 'answer', quiet=True)
         for s in spans(self.part.get('watch')):
             self.line(s, 'watch', quiet=True, soft=True)
+
+    def try_later(self, again=False):
+        """Lines that had a letter with no value yet, like du = 2x dx right before "so u = x^{2}"."""
+        waiting, self.later, self.late = self.later, [], True
+        for args in waiting:
+            self.statement(*args, again=again)
+        self.late = False
 
     def same_region(self, st, where):
         """In an inequality problem, the lines of a step are together true for the same numbers as the inequality."""
@@ -1039,6 +1077,11 @@ class PartCheck(Calculus, Stats):
             self.out.fail(f'{where}: {err}')
             return None
         parts = statements(tree)
+        if joined and where.endswith('words') and not (self.last and self.is_true([self.last] + parts[0][0], [text[0]] + parts[0][1])):
+            if not parts[0][1]:                                     # "the p-value is $≈ 0.05$" doesn't go on from the last line
+                skip('it is unclear what this is the value of')
+                return None
+            joined = False
         if joined:
             if self.last is None:
                 self.out.fail(f'{where}: "{text}" continues a line, but there is nothing before it')
@@ -1053,6 +1096,12 @@ class PartCheck(Calculus, Stats):
             if got is not None:
                 about = (about or set()) | got
         return about
+
+    def is_true(self, xs, ops):
+        try:
+            return all(M.holds(xs, ops, w) for w in self.worlds)
+        except (Unknown, *M.UNDEFINED):
+            return False
 
     def statement(self, xs, ops, text, where, skip, work, soft, again=False):
         def wait(why):
@@ -1090,6 +1139,8 @@ class PartCheck(Calculus, Stats):
         # "m = 4" gives m a value for the lines after it
         name = show(xs[0]) if xs[0].tag in ('atom', 'sub') and letters(xs[0]) else None
         new = name and ops[0] == '=' and name not in 'ei' and not again and (name in self.guessed or all(name not in w.values for w in self.worlds))
+        if new and self.late and all(name in w.values for w in self.worlds):
+            new = False                                             # b = 1.015b - 250 came before the line that gives b
         if new and xs[0].tag == 'sub' and any(xs[0].args[0].args[0] in w.sequences for w in self.worlds):
             new = False
         if new:
@@ -1107,6 +1158,13 @@ class PartCheck(Calculus, Stats):
             if len(xs) == 2:
                 return None
             xs, ops = xs[1:], ops[1:]
+        elif name and ops[0] == '≈' and len(xs) > 2 and all(name not in w.values for w in self.worlds):
+            xs, ops = xs[1:], ops[1:]                               # θ ≈ 180° + 66.8° = 246.8°
+        for k, (op, p, q) in enumerate(zip(ops, xs, xs[1:])):       # 3n^{2} - 4n - 384 = (n - 12)(3n + 32) = 0: the first part is true for every n
+            if self.terms and k + 2 < len(xs) and 'n' in letters(p) & letters(q) and any(self.true_at(op, p, q, w) is False for w in self.terms):
+                if not soft:
+                    self.out.fail(f'{where}: "{text}" is not true' + self.sides([p, q], [op], next(w for w in self.terms if self.true_at(op, p, q, w) is False)))
+                return None
         true, false, why = set(), [], None
         for k, w in enumerate(self.worlds):
             try:
@@ -1131,6 +1189,8 @@ class PartCheck(Calculus, Stats):
             else:
                 self.out.true += 1
             return true
+        if false and any(self.true_at(op, p, q, w) for w in self.options for op, p, q in zip(ops[:1], xs, xs[1:])) and len(xs) == 2:
+            true, false = {0}, []
         if false and not soft:
             w = self.worlds[false[0]]
             self.out.fail(f'{where}: "{text}" is not true' + self.sides(xs, ops, w))
@@ -1139,6 +1199,14 @@ class PartCheck(Calculus, Stats):
         elif not true and not false:
             skip(why or 'undefined')
         return None
+
+    @staticmethod
+    def true_at(op, p, q, w):
+        """Is p = q true in this world? None when that can't be said."""
+        try:
+            return M.holds([p, q], [op], w)
+        except (Unknown, *M.UNDEFINED):
+            return None
 
     def sides(self, xs, ops, w):
         try:
@@ -1202,7 +1270,7 @@ def leftover_factor(p):
 
 
 def continue_pattern(f, first, last):
-    """The listed terms carried on, if they are arithmetic or geometric (at least 3 terms), else None."""
+    """The listed terms carried on, if they are arithmetic, geometric (at least 3 terms) or quadratic (at least 4), else None."""
     t = [f(n) for n in range(first, last + 1)]
     if len(t) < 3:
         return None
@@ -1210,6 +1278,9 @@ def continue_pattern(f, first, last):
         return lambda n: t[0] + (n - first) * (t[1] - t[0])
     if all(t) and all(close(b / a, t[1] / t[0]) for a, b in zip(t, t[1:])):
         return lambda n: t[0] * (t[1] / t[0]) ** (n - first)
+    d = [b - a for a, b in zip(t, t[1:])]
+    if len(t) >= 4 and all(close(b - a, d[1] - d[0]) for a, b in zip(d, d[1:])):
+        return lambda n: t[0] + (n - first) * d[0] + (n - first) * (n - first - 1) / 2 * (d[1] - d[0])
     return None
 
 
@@ -1326,23 +1397,29 @@ def check_test(test, avoid=()):
     validate(test)
     report = Report(test['title'])
     degrees = test.get('angles', 'degrees') == 'degrees'
-    practiced = {m['id']: [] for m in test.get('misses', [])}
+    parts_for = {(m['id'], key): [] for m in test.get('misses', []) for key in ('aims', 'contrast')}
     asked = {}
     for n, problem in enumerate(test['problems'], 1):
         for k, part in enumerate(problem['parts']):
             name = label(n, k, len(problem['parts']))
             report.parts.append(PartCheck(name, part, problem, degrees).run())
-            for a in as_list(part.get('aims')):
-                practiced[a].append(name)
+            for key in ('aims', 'contrast'):
+                for a in as_list(part.get(key)):
+                    parts_for[a, key].append(name)
+            if re.search(r'\b(sketch|draw|plot)\b', part['ask'], re.I) and not any(s.get('figure') for s in part['steps']):
+                report.wrong.append(f'{name} asks for a drawing, but no step in the key shows it: add a "figure" to a step')
             for s in spans(part['ask']) + spans(problem.get('lead')):
                 try:
                     asked.setdefault(plain(s), name)
                 except MathError:
                     pass
     for m in test.get('misses', []):
-        report.misses.append((m['id'], m['what'], practiced[m['id']]))
-        if not practiced[m['id']]:
+        aims = parts_for[m['id'], 'aims']
+        report.misses.append({'id': m['id'], 'what': m['what'], 'source': m.get('source'), 'wrote': m.get('wrote'), 'parts': aims, 'contrast': parts_for[m['id'], 'contrast']})
+        if not aims:
             report.wrong.append(f'nothing in the test practices "{m["what"]}"')
+        elif len(aims) == 1:
+            report.notes.append(f'only {aims[0]} practices "{m["what"]}": two or more is better')
     old = [(s, 'the graded work') for m in test.get('misses', []) for s in spans(m.get('original'))]
     old += [(s, 'an older test') for text in list(test.get('avoid', [])) + list(avoid) for s in spans(text)]
     for s, where in old:

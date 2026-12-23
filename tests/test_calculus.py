@@ -140,6 +140,30 @@ GOOD = {
                         'P(A | B) = P(A ∩ B)/P(B) = 0.1/0.4 = 0.25', 'P(A ∪ B) = P(A) + P(B) - P(A ∩ B) = 0.5 + 0.4 - 0.1 = 0.8'),
     'confidence interval': part('A sample of $36$ has mean $75$ and standard deviation $6$. Find a 95% confidence interval.', '$(73.04, 76.96)$', {'type': 'value', 'compute': '(75 - 1.96 · 6/√36, 75 + 1.96 · 6/√36)', 'round': 2},
                                 'E = 1.96 · 6/√36 = 1.96', '75 ± 1.96'),
+    'inverse sine': part('Find $dy/dx$ if $y = x sin^{-1}(4x)$.', '$dy/dx = sin^{-1}(4x) + (4x)/(√(1 - 16x^{2}))$', D('y = x sin^{-1}(4x)'),
+                         ['dy/dx = 1 · sin^{-1}(4x) + x · 4/(√(1 - (4x)^{2}))', '= sin^{-1}(4x) + (4x)/(√(1 - 16x^{2}))']),
+    'volume between curves': part('The region between $y = 2x$ and $y = x^{2}$ is turned around the x-axis. Find the volume.', '$64π/15$',
+                                  V('π∫_{0}^{2} ((2x)^{2} - (x^{2})^{2}) dx'), {'work': 'x^{2} = 2x', 'why': 'The curves meet at $x = 0$ and $x = 2$.'},
+                                  'π∫_{0}^{2} (4x^{2} - x^{4}) dx = π[4x^{3}/3 - x^{5}/5]_{0}^{2} = 64π/15'),
+    'separate, y squared': part('Solve $dy/dx = 2xy^{2}$ with $y(0) = 1/3$.', '$y = 1/(3 - x^{2})$', {'type': 'fits', 'equations': ['dy/dx = 2xy^{2}', 'y(0) = 1/3']},
+                                '~$dy/y^{2} = 2x dx$', '~$-1/y = x^{2} + C$', 'C = -3', 'y = 1/(3 - x^{2})'),
+    'by parts twice': part('Find $∫ x^{2} cos 2x dx$.', '$(x^{2}/2) sin 2x + (x/2) cos 2x - (1/4) sin 2x + C$', I('∫ x^{2} cos 2x dx'),
+                           {'work': '~$u = x^{2}$ and $dv = cos 2x dx$', 'why': 'So $du = 2x dx$ and $v = (1/2) sin 2x$.'}, '∫ x^{2} cos 2x dx = (x^{2}/2) sin 2x - ∫ x sin 2x dx',
+                           {'work': '~For $∫ x sin 2x dx$ use $u = x$ and $dv = sin 2x dx$', 'why': 'So $v = -(1/2) cos 2x$.'},
+                           '∫ x sin 2x dx = -(x/2) cos 2x + (1/4) sin 2x + C'),
+    'trig substitution of u': part('Find $∫ (sin x)/((2 + cos x)^{2}) dx$.', '$1/(2 + cos x) + C$', I('∫ (sin x)/((2 + cos x)^{2}) dx'),
+                                   'u = 2 + cos x', 'du = -sin x dx', '∫ (sin x)/((2 + cos x)^{2}) dx = -∫ u^{-2} du', '-∫ u^{-2} du = u^{-1} + C'),
+    'events in words': part('Of $70$ seniors, $46$ drive. Find the probability that a senior drives.', '$23/35 ≈ 0.657$', {'type': 'value', 'compute': '46/70'},
+                            'P(Drives | Senior) = 46/70 = 23/35', 'P(not Drives) = 1 - 23/35 = 12/35'),
+    'expected value': part('A game pays $0$, $1$ or $5$ dollars with probability $0.5$, $0.3$ and $0.2$. Find $E(X)$.', '$E(X) = 1.3$', {'type': 'value', 'compute': '0(0.5) + 1(0.3) + 5(0.2)'},
+                           'E(X) = 0(0.5) + 1(0.3) + 5(0.2) = 1.3'),
+    'p-value': part('Bags have mean $500$ g and standard deviation $15$ g. A sample of $36$ has mean $495$ g. Find $z$ and the two-tailed p-value.', '$z = -2$, p-value $≈ 0.0455$',
+                    [{'type': 'value', 'compute': '(495 - 500)/(15/√36)', 'answer': 1}, {'type': 'value', 'compute': '2(0.02275)', 'round': 4, 'answer': 2}],
+                    'z = (495 - 500)/(15/√36) = -5/2.5 = -2', 'P(z < -2) ≈ 0.02275', {'note': 'Both tails count: p-value $= 2(0.02275) ≈ 0.0455$.'}),
+    'interval with z*': part('A sample of $64$ has mean $72$ and standard deviation $12$. Find a 95% confidence interval ($z* = 1.96$).', '$(69.06, 74.94)$',
+                             {'type': 'value', 'compute': '(72 - 1.96 · 12/√64, 72 + 1.96 · 12/√64)'}, 'SE = 12/√64 = 1.5', 'E = z* · SE = 1.96 · 1.5 = 2.94'),
+    'best fit, whole line': part('Find the line of best fit for $(1, 3)$, $(2, 7)$, $(3, 8)$, $(4, 12)$, $(5, 15)$.', '$ŷ = 2.9x + 0.3$',
+                                 {'type': 'stats', 'x': [1, 2, 3, 4, 5], 'y': [3, 7, 8, 12, 15], 'find': ['slope', 'intercept']}, 'm = 29/10 = 2.9', 'b = 9 - 2.9(3) = 0.3'),
 }
 
 
@@ -260,6 +284,29 @@ PLANTED = [
     ('binomial', '= C(5, 3)(0.5)^{3}', '= C(5, 2)(0.5)^{2}'),
     ('conditional', 'P(A | B) = 0.25', 'P(A | B) = 0.2'),
     ('confidence interval', '(73.04, 76.96)', '(63.24, 86.76)'),
+    ('inverse sine', '+ (4x)/(√(1 - 16x^{2}))$', '+ (4x)/(√(1 - 4x^{2}))$'),
+    ('inverse sine', 'x · 4/(√(1 - (4x)^{2}))', 'x · 1/(√(1 - (4x)^{2}))'),
+    ('volume between curves', '$64π/15$', '$16π/15$'),
+    ('volume between curves', 'x = 2$.', 'x = 3$.'),
+    ('volume between curves', '(4x^{2} - x^{4})', '(2x - x^{2})^{2}'),
+    ('separate, y squared', '$y = 1/(3 - x^{2})$', '$y = -1/x^{2} + 1/3$'),
+    ('separate, y squared', '$dy/y^{2} = 2x dx$', '$dy/y = 2x dx$'),
+    ('separate, y squared', 'C = -3', 'C = 3'),
+    ('by parts twice', '- (1/4) sin 2x + C$', '+ (1/4) sin 2x + C$'),
+    ('by parts twice', 'dv = cos 2x dx', 'dv = cos x dx'),
+    ('by parts twice', 'dv = sin 2x dx', 'dv = cos 2x dx'),
+    ('by parts twice', 'v = (1/2) sin 2x', 'v = 2 sin 2x'),
+    ('trig substitution of u', 'du = -sin x dx', 'du = sin x dx'),
+    ('trig substitution of u', '= -∫ u^{-2} du', '= ∫ u^{-2} du'),
+    ('events in words', '$23/35 ≈ 0.657$', '$23/35 ≈ 0.667$'),
+    ('events in words', '= 46/70 = 23/35', '= 46/70 = 23/36'),
+    ('expected value', '$E(X) = 1.3$', '$E(X) = 2$'),
+    ('expected value', '= 0(0.5) + 1(0.3) + 5(0.2) = 1.3', '= 0(0.5) + 1(0.3) + 5(0.2) = 1.5'),
+    ('p-value', '$≈ 0.0455$', '$≈ 0.0228$'),
+    ('p-value', '= 2(0.02275) ≈ 0.0455', '= 2(0.02275) ≈ 0.0544'),
+    ('interval with z*', '= 1.96 · 1.5 = 2.94', '= 1.96 · 1.5 = 2.49'),
+    ('best fit, whole line', '2.9x + 0.3', '0.3x + 2.9'),
+    ('best fit, whole line', '2.9x + 0.3', '3x'),
 ]
 
 
@@ -274,8 +321,8 @@ def change(p, old, new):
     if not whole:
         p['answer'] = fix(p['answer'])
     if p == before:
-        for s in p['steps']:
-            s['work'] = [fix(t) for t in s['work']] if isinstance(s['work'], list) else fix(s['work'])
+        for s, key in [(s, key) for s in p['steps'] for key in ('work', 'why', 'note') if key in s]:
+            s[key] = [fix(t) for t in s[key]] if isinstance(s[key], list) else fix(s[key])
             if p != before:
                 break
     assert p != before, f'{old} is not in the key'

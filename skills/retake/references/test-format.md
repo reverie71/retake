@@ -38,7 +38,7 @@
 | `title` | Printed at the top, and used as the file name |
 | `subtitle` | Optional line under the title |
 | `angles` | `degrees` (default) or `radians` |
-| `misses` | `id`, `what` (plain words, printed in the key), `source`, `original` (the problem they missed; the checker makes sure it isn't reused) |
+| `misses` | `id`, `what` (plain words, printed in the key), `source`, `original` (the problem they missed; the checker makes sure it isn't reused), `wrote` (what they wrote, like `"$(x - 4)^{2}$ for $x^{2} - 16$"`, printed in the key) |
 | `avoid` | Optional list of old problems, with their math between `$ $`, that must not repeat |
 | `problems` | The problems, in order |
 
@@ -58,7 +58,8 @@
 | `ask` | The question |
 | `room` | Blank space under it, in points (72 is an inch; default 60) |
 | `figure` | A figure for this part |
-| `aims` | The `id` of the miss it practices, or a list of them |
+| `aims` | The `id` of the miss it practices, or a list of them. The mistake gives a wrong answer here |
+| `contrast` | The `id` of a miss that does no harm in this part, put in on purpose. See `aiming.md` |
 | `answer` | The answer, with every value between `$ $` |
 | `steps` | The worked solution |
 | `watch` | The wrong answer to look out for |
@@ -108,12 +109,14 @@ Graphs are drawn from the same equations that get checked.
 {"type": "plane", "x": [-6, 6], "y": [-4, 4], "curves": ["y = x^{2} - 3"], "points": [{"at": [2, 1], "label": "P"}]}
 {"type": "plane", "x": [-6, 6], "y": [-2, 5], "arrows": [{"label": "u", "vec": [-4, 4]}, {"label": "v", "vec": [3, 1], "from": [1, 1]}]}
 {"type": "polar", "rings": 4, "curves": ["r = 4 cos θ"], "points": [{"at": ["3", "120°"], "label": "A"}]}
+{"type": "normal", "mean": 75, "sd": 8, "shade": "X < 87"}
 {"type": "table", "rows": [["$n$", "1", "2", "3"], ["$t_{n}$", "5", "8", "11"]]}
 {"type": "row", "figures": [{"type": "polar", "title": "A", "curves": ["r = 3"]}, {"type": "polar", "title": "B", "curves": ["r = 3 sin θ"]}]}
 ```
 
 - `plane`: `x` and `y` are ranges. Also `cell` (size of one square, in points), `grid`, `axes`, `numbers` (true or false), `complex` (true names the axes Re and Im), `title`.
 - `polar`: also `size` (width in points), `unit` (what one ring is worth), `labels`, `title`.
+- `normal`: a bell curve. `shade` is like `"X < 87"`, `"60 < X < 70"`, or a list: `["z < -2", "z > 2"]`. Also `size` (width in points), `title`.
 - An arrow can also have `color`, `dashed`, and `"side": "right"` to move its label to the other side.
 - A curve can be `{"of": "y = 2x", "color": "green"}`. Colors: red, blue, green, orange, gray, black. A polar curve can have `"turns": 2`.
 - `row`: also `per_line` (default 4).

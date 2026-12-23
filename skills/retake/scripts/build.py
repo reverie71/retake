@@ -34,7 +34,7 @@ LOOK = {
     'title': style('Sans-Bold', 19, 24), 'subtitle': style('Sans', 9.5, 13, GRAY), 'body': style('Body', 11.2, 15.5),
     'label': style('Sans-Bold', 9.8, 15.5, BLUE), 'number': style('Sans-Bold', 8.2, 15.5, GRAY), 'work': style('Body', 11.4, 16),
     'rule': style('Body', 10.8, 14.5, BLUE), 'why': style('Sans', 8.2, 11.8, SOFT), 'answer': style('Body-Bold', 11.4, 15.5, GREEN), 'watch': style('Sans', 8.4, 12, RUST),
-    'heading': style('Sans-Bold', 8.6, 12, BLUE), 'foot': style('Sans', 8, 11.5, GRAY),
+    'heading': style('Sans-Bold', 8.6, 12, BLUE), 'mistake': style('Sans', 9, 13), 'foot': style('Sans', 8, 11.5, GRAY),
 }
 
 
@@ -154,7 +154,8 @@ def key_part(name, part, degrees):
     tail = [Spacer(1, 1), beside('', T('Answer:  ' + part['answer'], 'answer'))]
     if part.get('watch'):
         tail += [Spacer(1, 2), beside('', T('**Watch out:** ' + part['watch'], 'watch'))]
-    if len(rows) <= 4:
+    tall = sum(x.wrap(WIDTH, 5000)[1] for x in head + rows + tail)
+    if tall < 340:                                                  # half a page
         return [KeepTogether(head + rows + tail), Spacer(1, 13)]
     return [KeepTogether(head + rows[:2])] + rows[2:-1] + [KeepTogether([rows[-1]] + tail), Spacer(1, 13)]
 
@@ -179,25 +180,21 @@ def key_story(test, degrees, report):
 
 
 def about_key(report):
-    """The last lines of the key: what was missed and where it is practiced, and what the script did and did not check."""
-    out = [Heading('✓', 'About this key'), Spacer(1, 6)]
-    for _, what, parts in report.misses:
-        out.append(T(f'**{what}:** practiced in {", ".join(parts)}', 'foot'))
-    if report.misses:
-        out.append(Spacer(1, 5))
-    names = lambda *levels: ', '.join(p.name for p in report.parts if p.level in levels)
-    total, solved = len(report.parts), report.count(C.FROM_PROBLEM)
-    true = sum(p.true for p in report.parts)
-    lines = [f'A script worked out {solved} of the {total} answers from the problem itself and compared them with this key. '
-             f'It also found {true} equations in the steps to be true.' if solved else f'A script found {true} equations in the steps to be true.']
-    if report.count(C.FROM_SETUP):
-        lines.append(f'**Read the setup yourself:** {names(C.FROM_SETUP)}. The script got the same answers, but it started from math that was '
-                     'written for it, not from the words of the problem.')
-    if report.count(C.WORKS):
-        lines.append(f'**Works, but there could be another answer:** {names(C.WORKS)}.')
-    if report.count(C.NOT_CHECKED):
-        lines.append(f'**Not checked by the script:** {names(C.NOT_CHECKED)}.')
-    return out + [x for line in lines for x in (T(line, 'foot'), Spacer(1, 3))]
+    """The last lines of the key: each mistake with the parts that practice it, then how much of the key a script checked."""
+    out = [Heading('✓', 'What this test practices' if report.misses else 'How this key was checked'), Spacer(1, 6)]
+    for m in report.misses:
+        out += [T(f'**{m["what"]}**' + (f' ({m["source"]})' if m['source'] else ''), 'mistake')]
+        if m['wrote']:
+            out.append(T(f'You wrote {m["wrote"]}', 'foot'))
+        out += [T('Practiced in ' + C.practiced(m), 'foot'), Spacer(1, 5)]
+    total, solved, setup, works, none = (len(report.parts), *(report.count(x) for x in (C.FROM_PROBLEM, C.FROM_SETUP, C.WORKS, C.NOT_CHECKED)))
+    said = [f'worked out {"all" if solved == total else f"{solved} of the"} {total} answers from the problems'] if solved else []
+    said += [f'checked {setup} {"more " if solved else ""}from a setup written for it'] if setup else []
+    said += [f'tried {works} {"more " if solved or setup else ""}in the problems, and they fit'] if works else []
+    lines = ['A script ' + (', '.join(said[:-1]) + (', and ' if len(said) > 2 else ' and ') if said[1:] else '') + said[-1] + '.'] if said else []
+    if none:
+        lines.append(f'Not checked by the script: {", ".join(p.name for p in report.parts if p.level == C.NOT_CHECKED)}.')
+    return out + [T(' '.join(lines), 'foot')]
 
 
 # ---------------------------------------------------------------- files

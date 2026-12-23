@@ -9,7 +9,7 @@ How to write math:
     ⟨3, 4⟩ is a vector, ⟨5, 30°⟩ a vector given by length and direction
     (3, 4) is a point, (5, 30°) a point in polar coordinates, 3 + 4i a complex number
     f'(x)  y''  dy/dx  d/dx(x^{2})  ∫ 2x dx  ∫_{0}^{3} x^{2} dx  [x^{3}/3]_{0}^{3}  lim_{x→2} (x^{2} - 4)/(x - 2)
-    5!  C(5, 2)  P(X < 85)  P(A ∩ B)  x̄  p̂  95%
+    5!  C(5, 2)  P(X < 85)  P(A ∩ B)  P(Senior | Drives)  E(X)  x̄  p̂  z*  95%
 Nothing here runs code from the text: the text is parsed into a small tree, and only arithmetic is done on it.
 """
 import cmath
@@ -31,8 +31,9 @@ DIFFERENTIAL = re.compile(r'd[hlr-zAPQSVθ]')                         # dx, dy, 
 PROSE = {'or', 'and', 'if', 'the', 'for', 'not'}
 SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 NUMBER = re.compile(r'\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+')
-SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒→()[]{}⟨⟩|,^°√∛…?∞πθαβφμσλχρ△∠∫!%\'') | set(SUPERSCRIPTS)
-EVENT = r"P\((?:[A-Z]'*)(?:\s*[∩∪|]\s*[A-Z]'*)*\)"                   # P(A ∩ B): one name
+SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒→()[]{}⟨⟩|,^°√∛…?∞πθαβφμσλχρ△∠ξ∫!%\'') | set(SUPERSCRIPTS)
+_NAME = r"(?:not )?(?:[A-Z]'*|[A-Za-z][a-z]{2,}(?: [a-z]{3,})*)"
+EVENT = rf"P\({_NAME}(?:\s*(?:[∩∪|]|\band\b|\bor\b|\bgiven\b)\s*{_NAME})*\)|(?:E|SD|Var)\([A-Z]\)|[zt]\*(?=\s*(?:[=≈·),]|$))"   # P(A ∩ B), E(X) and z*: one name
 TOKEN = re.compile(EVENT + r"|[A-Za-z][\u0304\u0302]|[A-Za-z]'+|" + r'_\{|<=|>=|!=|->|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?|\.\d+|[A-Za-z]+|\S')
 
 
@@ -60,7 +61,7 @@ def tokenize(text):
         tok = SAME_AS.get(tok, tok)
         if tok == 'θ' and out and out[-1] == 'd':
             out[-1] = 'dθ'
-        elif len(tok) > 1 and (tok[-1] in "'\u0304\u0302" or tok.startswith('P(')):
+        elif len(tok) > 1 and tok[-1] in "'\u0304\u0302*)":
             out.append(re.sub(r'\s*([∩∪|])\s*', r' \1 ', tok))       # f'  x̄  P(A ∩ B)
         elif re.fullmatch('[A-Za-z]+', tok):
             if tok in FUNCTIONS or tok == 'lim' or DIFFERENTIAL.fullmatch(tok):
@@ -259,7 +260,7 @@ class Parser:
             inside = self.sequence()
             self.need({'(': ')', '[': ']', '{': '}'}[tok])
             return Expr('group', '(' if tok == '{' else tok, inside, ')' if tok == '{' else {'(': ')', '[': ']'}[tok])
-        if tok in SYMBOLS and tok not in '…?∞πθαβφμσλχρ△∠':
+        if tok in SYMBOLS and tok not in '…?∞πθαβφμσλχρ△∠ξ':
             raise MathError(f'"{tok}" is in the wrong place')
         return Expr('atom', tok)
 
@@ -761,10 +762,11 @@ def _factor(fs, j, w):
         v = _chance(fs[j].args[0], fs[j + 1], w)
         if v is not None:
             return v, j + 2
-    if fs[j].tag == 'atom' and fs[j].args[0] in w.functions and fs[j].args[0] in w.values:
+    name = fs[j].args[0] if fs[j].tag == 'pow' else fs[j]           # y or y^{2}
+    if name.tag == 'atom' and name.args[0] in w.functions and name.args[0] in w.values:
         inside = fs[j + 1] if j + 1 < len(fs) else None             # y stands for a number, unless it is y(0) or y(x)
         if inside is None or inside.tag != 'group' or letters(inside) - {w.free} or letters(inside) and unwrap(inside).tag != 'atom':
-            return w.values[fs[j].args[0]], j + 1
+            return evaluate(fs[j], w), j + 1
     minus = fs[j].tag == 'unary' and fs[j].args[0] == '-' and _function(fs[j].args[1], w) is not None
     head = fs[j].args[1] if minus else fs[j]
     fn = _function(head, w)
@@ -782,7 +784,7 @@ def _factor(fs, j, w):
         v, k = evaluate(first, w), k + 1
     else:
         v, k = evaluate(first, w), k + 1
-        simple = lambda f: f.tag in ('atom', 'pow', 'sub', 'root', 'frac', 'deg') and _function(f, w) is None
+        simple = lambda f: f.tag in ('atom', 'pow', 'sub', 'root', 'frac', 'deg') and _function(f, w) is None and not is_differential(f)
         if is_number(first):                                        # sin 2x is sin(2x)
             while k < len(fs) and simple(fs[k]):
                 v = _times(v, evaluate(fs[k], w))

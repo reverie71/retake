@@ -32,11 +32,14 @@ For each mistake, make the parts different from each other:
 - one where it hides inside another topic from the same test
 - one where the usual shortcut fails, such as an extraneous answer that is positive
 
-Mix in a part where the trap is not there, when a student could pass by always doing the same thing.
+Mix in a part where the trap is not there, when a student could pass by always doing the same thing. An example is one perfect square among differences of squares. Give that part `"contrast": "id"`, not `"aims": "id"`. It doesn't count as practice, because the mistake does no harm there.
+
+To tell them apart, do the part once with the mistake. Wrong answer: `aims`. Right answer: `contrast`.
 
 ## Keep it fair
 
 - Match the class: its words, its notation, and whether a calculator is allowed.
 - Match how hard the graded work was. One or two parts can go a step past it, not all of them.
 - Don't use a method the class hasn't covered. If you aren't sure, ask.
-- Don't tell the student in the test which mistake a part is about.
+- Don't tell the student in the test which mistake a part is about. Bold on the deciding word, or three parts in a row with the same trick, tells them.
+- In a full test, the last problem mixes the mistakes, so the student has to notice which one is coming.

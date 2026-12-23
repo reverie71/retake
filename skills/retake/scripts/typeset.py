@@ -249,9 +249,15 @@ def build(e, size, small=False):
     t, a = e.tag, e.args
     if t == 'atom':
         name = a[0]
-        if name.startswith('P('):                                   # P(A ∩ B)
-            return beside(*(.16 * size if x == ' ' else letter(x, size) if x.isalpha() else raised('′', size) if x == "'" else glyphs(x, 'Body', size)
-                            for x in name))
+        if name[-1] == '*':                                         # z*
+            return beside(letter(name[0], size), raised('∗', size))
+        if name[-1] == ')':                                         # P(A ∩ B), P(Senior | Drives), E(X)
+            out = []
+            for x in re.findall(r"[A-Za-z]+|.", name):
+                word = len(x) > 1 or x in 'aeiou'
+                out.append(.16 * size if x == ' ' else glyphs(x, 'Body', size) if word or not x.isalpha() and x != "'" else
+                           raised('′', size) if x == "'" else letter(x, size))
+            return beside(*out)
         if name[-1] in '\u0304\u0302':                              # x̄ and p̂
             box = glyphs(name[0], 'Body-Italic', size)
             top, w = box.h + .1 * size, box.w
@@ -423,7 +429,8 @@ class Text(Flowable):
         Flowable.__init__(self)
         self.look, self.center = look, center
         self.math_size = math_size or look.fontSize * (1.16 if look.fontName.startswith('Sans') else 1)
-        self.tokens = self._split(text.replace('\\$', '¤'))
+        text = re.sub(r'(?<![\w.])([A-Za-z]|[\d.]*\d) - (?=([A-Za-z]|\d[\d.]*)(?!\w))', r'\1 − ', text.replace('\\$', '¤'))
+        self.tokens = self._split(text)                             # n - 1 gets a real minus, also outside the math
         self.lines, self.drop = [], 0.                              # drop: extra room above, to line up with a taller neighbor
 
     def _split(self, text):

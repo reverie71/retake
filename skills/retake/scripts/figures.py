@@ -1,4 +1,4 @@
-"""Figures for a test or its key: polar graphs, the x-y plane (graphs, points, vectors, complex numbers), rows and tables.
+"""Figures for a test or its key: polar graphs, the x-y plane (graphs, points, vectors, complex numbers), normal curves, rows and tables.
 
 A graph is drawn from its equation, the same text the checker reads. See references/test-format.md.
 """
@@ -11,6 +11,7 @@ import mathread as M
 from mathread import MathError, World, chain, letters, parse
 from typeset import BLUE, GRAY, GREEN, INK, PALE, RUST, Text, draw_box, glyphs, math_box, style
 
+SHADE = colors.HexColor('#cfdcec')
 GRID, RING = colors.HexColor('#dbe2e9'), colors.HexColor('#c3ccd6')
 AXIS = colors.HexColor('#7d8a98')
 NAMED = {'red': colors.HexColor('#c0392b'), 'blue': colors.HexColor('#1f4e8c'), 'green': GREEN, 'gray': GRAY, 'black': INK,
@@ -301,6 +302,73 @@ class Row(Drawing):
             y -= 8
 
 
+class Normal(Drawing):
+    """A bell curve with a part of it shaded: "shade": "X < 87"."""
+
+    def __init__(self, f, degrees):
+        Flowable.__init__(self)
+        self.f, self.width = f, f.get('size', 220)
+        self.tall, self.under = self.width * .34, 26
+        self.height = self.tall + self.under + 4 + (14 if f.get('title') else 0)
+        w = World(degrees=degrees)
+        self.mean, self.sd = number(f.get('mean', 0), w), number(f.get('sd', 1), w)
+        if self.sd <= 0:
+            raise MathError('a normal curve needs an "sd" above 0')
+        self.parts, self.edges = [], []
+        shade = f.get('shade', [])
+        for text in shade if isinstance(shade, list) else [shade]:
+            xs, ops = chain(parse(text))
+            at = [k for k, x in enumerate(xs) if x.tag == 'atom' and x.args[0] in 'XxZz']
+            if len(at) != 1 or not ops or any(op not in '<>≤≥' for op in ops) or len(xs) == 3 and (at != [1] or (ops[0] in '<≤') != (ops[1] in '<≤')):
+                raise MathError(f'write "shade" like "X < 87" or "60 < X < 70", not "{text}"')
+            lo, hi = -math.inf, math.inf
+            for k, x in enumerate(xs):
+                if k != at[0]:
+                    v = M.real(M.evaluate(x, w))
+                    below = (ops[0 if k < at[0] else -1] in '<≤') == (k < at[0])       # is v below X?
+                    lo, hi = (max(lo, v), hi) if below else (lo, min(hi, v))
+                    self.edges.append((v, M.show(x)))
+            self.parts.append((lo, hi))
+
+    def draw(self):
+        c, side = self.canv, 3.6
+        X = lambda v: (max(-side, min(side, (v - self.mean) / self.sd)) + side) / (2 * side) * self.width
+        Y = lambda v: self.under + self.tall * math.exp(-((v - self.mean) / self.sd) ** 2 / 2)
+        points = lambda lo, hi: [(X(v), Y(v)) for v in (lo + (hi - lo) * k / 120 for k in range(121))]
+        first, last = self.mean - side * self.sd, self.mean + side * self.sd
+        c.saveState()
+        c.setLineJoin(1)
+        for lo, hi in self.parts:
+            lo, hi = max(lo, first), min(hi, last)
+            if lo < hi:
+                p = c.beginPath()
+                p.moveTo(X(lo), self.under)
+                for q in points(lo, hi):
+                    p.lineTo(*q)
+                p.lineTo(X(hi), self.under)
+                p.close()
+                c.setFillColor(SHADE)
+                c.drawPath(p, stroke=0, fill=1)
+        c.setStrokeColor(NAMED['blue'])
+        c.setLineWidth(1.5)
+        self.path(points(first, last))
+        c.setStrokeColor(AXIS)
+        c.setLineWidth(.8)
+        c.line(0, self.under, self.width, self.under)
+        for k in range(-3, 4):
+            v = self.mean + k * self.sd
+            c.line(X(v), self.under - 2.5, X(v), self.under)
+            self.words(X(v), self.under - 10.5, f'{v:.6g}'.replace('-', '−'), 'Sans', 6.5, GRAY, True)
+        c.setStrokeColor(RUST)
+        for v, name in self.edges:
+            if first < v < last:
+                c.line(X(v), self.under, X(v), Y(v))
+                self.words(X(v), self.under - 21, name.replace('-', '−'), size=8, color=RUST, center=True)
+        if self.f.get('title'):
+            self.words(self.width / 2, self.height - 10, self.f['title'], size=9.5, center=True)
+        c.restoreState()
+
+
 def table(f):
     look = style('Body', 9.4, 12.5)
     rows = [[Text(str(x), look, center=True) for x in r] for r in f['rows']]
@@ -319,6 +387,8 @@ def make(f, degrees, width=492):
         return Polar(f, degrees)
     if kind == 'plane':
         return Plane(f, degrees)
+    if kind == 'normal':
+        return Normal(f, degrees)
     if kind == 'table':
         return table(f)
     if kind == 'row':
@@ -332,4 +402,4 @@ def make(f, degrees, width=492):
                 x = dict(x, cell=min(17, (room - 26) / (x['x'][1] - x['x'][0])))
             fitted.append(make(x, degrees, width))
         return Row(fitted, gap, width)
-    raise MathError(f'"{kind}" is not a figure (use polar, plane, row or table)')
+    raise MathError(f'"{kind}" is not a figure (use polar, plane, normal, row or table)')

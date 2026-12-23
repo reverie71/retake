@@ -12,8 +12,9 @@ Set `"angles": "radians"` for the whole test when there is calculus with trig fu
 | `∫ (2x + 1) dx` `∫_{0}^{3} x^{2} dx` | integrals. The inside needs brackets when it has more than one term |
 | `[x^{3}/3]_{0}^{3}` | the value at the top minus the value at the bottom |
 | `lim_{x→2} (x^{2} - 4)/(x - 2)` `lim_{x→0^{+}} 1/x` `lim_{x→∞} 3/x` | limits |
-| `P(X < 85)` `P(60 ≤ X ≤ 70)` `P(z > 1.5)` `P(A ∩ B)` `P(A | B)` | probabilities. `z` is the standard normal |
-| `x̄` `p̂` `μ` `σ` `C(5, 2)` `5!` `95%` | statistics |
+| `P(X < 85)` `P(60 ≤ X ≤ 70)` `P(z > 1.5)` | probabilities. `z` is the standard normal |
+| `P(A ∩ B)` `P(A | B)` `P(Drives | Senior)` `P(not A)` | probabilities of events. A name can be a word |
+| `x̄` `ŷ` `p̂` `μ` `σ` `E(X)` `z*` `C(5, 2)` `5!` `95%` | statistics |
 
 ## derivative
 Compares the answer with the slope of the function at several x's.
@@ -114,9 +115,10 @@ Works from the data.
 ```
 
 - `find` for `data`: `mean`, `median`, `mode`, `range`, `sum`, `count`, `min`, `max`, `Q1`, `Q3`, `IQR`, `outliers`, `sample standard deviation`, `population standard deviation`, `sample variance`, `population variance`.
-- `find` for `x` and `y`: `slope`, `intercept`, `correlation`.
+- `find` for `x` and `y`: `slope`, `intercept`, `correlation`. For `["slope", "intercept"]` the answer can also be the whole line: `$ŷ = 1.4x + 0.5$`.
 - Q1 and Q3 leave the middle number out, like a TI-84. Outliers are more than 1.5 IQRs away. If the class does it another way, use `value` with `compute`.
 - Say in the problem whether the data is a sample or a population.
+- For a standard deviation, the key shows each square, not only their sum.
 
 ## probability
 A normal or a binomial distribution.
@@ -131,6 +133,8 @@ A normal or a binomial distribution.
 {"ask": "A fair coin is flipped $5$ times. Find the probability of exactly $3$ heads.", "answer": "$5/16$", "check": {"type": "probability", "n": 5, "p": 0.5, "find": "P(X = 3)"}}
 ```
 
+- Say how to look it up: with a calculator, or with a table that the class has. The key shows the area in a `normal` figure.
+- In a binomial problem, the first step says what n, k and p are.
 - Pick numbers where z has exactly 2 decimals, so a table and a calculator give the same answer.
 - A number from a table is rounded, so it takes `≈`: `P(z < 1.25) ≈ 0.8944`.
 - For everything else (two events, expected value, a confidence interval) use `value` with `compute`: `"0.1/0.4"`, or `"(75 - 1.96 · 6/√36, 75 + 1.96 · 6/√36)"`.

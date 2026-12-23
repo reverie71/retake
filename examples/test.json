@@ -2,12 +2,12 @@
   "title": "Quiz 3 Practice",
   "misses": [
     {"id": "negative", "what": "Taking out a negative without flipping every sign", "source": "Quiz 3, problem 1",
-     "original": "$-3x^{2} + 12x + 15$"},
+     "original": "$-3x^{2} + 12x + 15$", "wrote": "$-3(x^{2} + 4x - 5)$ for $-3x^{2} + 12x + 15$"},
     {"id": "extraneous", "what": "Keeping an answer that doesn't work in the original equation", "source": "Quiz 3, problem 2",
-     "original": "$√(2x + 3) = x$"},
-    {"id": "conjugate", "what": "Multiplying a conjugate wrong", "source": "Quiz 3, problem 4", "original": "$4/(3 - √5)$"},
+     "original": "$√(2x + 3) = x$", "wrote": "$x = 3$, $x = -1$ for $√(2x + 3) = x$"},
+    {"id": "conjugate", "what": "Multiplying a conjugate wrong", "source": "Quiz 3, problem 4", "original": "$4/(3 - √5)$", "wrote": "$9 + 5$ for $(3 - √5)(3 + √5)$"},
     {"id": "quadrant", "what": "Trusting the calculator's angle without checking the quadrant", "source": "Quiz 3, problem 5",
-     "original": "$⟨-5, 5√3⟩$"}
+     "original": "$⟨-5, 5√3⟩$", "wrote": "$300°$ for the direction of $⟨-5, 5√3⟩$"}
   ],
   "problems": [
     {

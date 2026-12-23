@@ -4,7 +4,7 @@ Practice tests aimed at the math you actually get wrong, with an answer key that
 
 ![A missed quiz problem, a new problem like it, and the checked answer key](examples/picture.png)
 
-Retake is a skill for [Claude Code](https://claude.com/claude-code). Tell it what you keep getting wrong, or give it your graded quizzes. It makes two PDFs: a new practice test, and a key with every step worked out.
+Retake is a skill for [Claude Code](https://claude.com/claude-code). Tell it what you keep getting wrong, or give it your graded quizzes. It makes two PDFs: a new practice test, and a key with every step worked out. The end of the key shows what you wrote on the quiz, and which new problems practice it.
 
 ## Try it
 
@@ -50,12 +50,12 @@ It catches things like:
 - a standard deviation that divided by the wrong number
 - `<` where it should be `≤`
 
-The tests plant 168 mistakes in answer keys, and the script has to catch all of them.
+The tests plant 206 mistakes in answer keys, and the script has to catch all of them.
 
 ## What it can't do
 
 - **It can't check everything.** The end of each key lists what the script checked and what it didn't.
-- **Word problems need your eyes.** The script checks the math, but Claude turns the words into math. The key tells you which setups to read yourself.
+- **Word problems need your eyes.** The script checks the math, but Claude turns the words into math. The key says how many answers were checked that way.
 - **It covers** algebra, exponents and radicals, logs, trig, polar, sequences, vectors, complex numbers, calculus, and basic statistics and probability. No proofs or geometry diagrams, and no t or chi-square tests.
 - **Claude can misread handwriting.** That's why it shows you the list of mistakes first.
 - **Your photos go to Claude,** like anything else you give it. The scripts themselves run on your computer and don't send anything.

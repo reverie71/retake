@@ -63,6 +63,7 @@ class Calculus:
         self.others = []                                            # on a tangent line, y is not the y of the curve
         self.pending, self.solved = [], False                       # equations that wait for an x = ...
         self.equations = []                                         # all of them, to see which were never solved
+        self.said = {}                                              # "the curves meet at x = 0 and x = 2", said under a step
         self.constants = []                                         # values that C must have had in the lines so far
         self.integrand = None
         self.tries = []
@@ -88,7 +89,7 @@ class Calculus:
                 break
             lo, hi = within or ((.3, 2.7) if k % 2 == 0 else (-2.7, -.3))
             if k >= 60 and not within:
-                lo, hi = (-12, 12) if k < 200 else (-100, 100)
+                lo, hi = [(-12, 12), (-1, 1), (-.2, .2), (-100, 100)][k % 4]
             v = self.random.uniform(lo, hi)
             near = .05 * min(3.0, hi - lo)
             near = v + near if v + near < hi else v - near
@@ -546,7 +547,8 @@ class Calculus:
         vary = self.varies(p), self.varies(q)
         if not any(vary):
             return 'false' if False in seen or self.one_side_only(p, q) else 'undefined'
-        firm = all(vary) and (self.joined or self.has_derivative(p) != self.has_derivative(q))
+        whole = M.is_differential(p) and p.args[0][1:] in first.depends      # du = 2x dx is never an equation to solve
+        firm = all(vary) and (self.joined or whole or self.has_derivative(p) != self.has_derivative(q))
         if firm and False in seen:
             return 'false'
         if self.others and not self.has_derivative(p) and not self.has_derivative(q) and all(self.true_in(op, p, q, w) for w in self.others):
@@ -617,6 +619,9 @@ class Calculus:
         if '→' in ops or any(a in ('…', '?', '△', '∠') for e in xs for a in M.atoms(e)):
             return skip('can\'t be worked out')
         self.where = where
+        if M.is_differential(xs[0]) and xs[0].args[0][1:] != self.free and not self.late:
+            self.later.append((xs, ops, text, where, skip, work, soft))
+            return None                                             # dv = e^{x} dx can come before "so v = e^{x}"
         worlds, name = self.worlds, show(xs[0]) if xs[0].tag in ('atom', 'sub') and letters(xs[0]) else None
         plain_name = name and not name.endswith("'") and not M.DIFFERENTIAL.fullmatch(name) and name not in 'ei'
         try:
@@ -709,20 +714,11 @@ class Calculus:
         self.at += [(name, v) for v in vals]
         self.everywhere += [(name, v) for v in vals if (name, v) not in self.everywhere]
         ready = [e for e in self.pending if name in letters(e['sides'][0]) | letters(e['sides'][1])]
+        if where.endswith(' words'):
+            self.said.setdefault(where[:-6], []).extend((name, v, room) for v in vals)
         if not ready or not work or where == 'ask':
             return
-
-        def solves(e, v):
-            def off(t):
-                w = first.move(name, t)
-                return M.real(M.evaluate(e['sides'][0], w)) - M.real(M.evaluate(e['sides'][1], w))
-            if room:
-                return bool(M.find_roots(off, v - 2 * room, v + 2 * room, 40))
-            try:
-                w = first.move(name, v)
-                return close(*(M.evaluate(x, w) for x in e['sides']), CLOSE)
-            except M.UNDEFINED:
-                return False
+        solves = lambda e, v: self.solves(e, name, v, room)
         groups = [[e for e in ready if e['row'] == ready[0]['row']]]
         groups += [[e for e in ready if e['where'] == step] for step in dict.fromkeys(e['where'] for e in ready)]
         for v in vals:
@@ -736,10 +732,28 @@ class Calculus:
             e['used'] = True
         self.solved = True
 
+    def solves(self, e, name, v, room):
+        first = self.worlds[0]
+
+        def off(t):
+            w = first.move(name, t)
+            return M.real(M.evaluate(e['sides'][0], w)) - M.real(M.evaluate(e['sides'][1], w))
+        if room:
+            return bool(M.find_roots(off, v - 2 * room, v + 2 * room, 40))
+        try:
+            w = first.move(name, v)
+            return close(*(M.evaluate(x, w) for x in e['sides']), CLOSE)
+        except M.UNDEFINED:
+            return False
+
     def leftovers(self):
         """Equations with x on both sides that nothing solved were probably meant as facts, so they are mistakes."""
         for e in self.equations:
             if e['used']:
+                continue
+            said = self.said.get(e['where'], [])
+            if said and all(self.solves(e, *x) for x in said):      # the reason under it gives the solutions
+                self.out.true += 1
                 continue
             if e['both'] or self.implicit:
                 self.out.fail(f'{e["where"]}: "{e["text"]}" is not true for every {self.free}, and no line after it solves it')
