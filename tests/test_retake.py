@@ -679,6 +679,14 @@ class Commands(unittest.TestCase):
                 self.assertIn(said, done.stdout)
                 self.assertIn('"reportlab<5"', done.stderr)
 
+    def test_the_install_lines_on_windows(self):
+        """PowerShell may not know ~, and a user's folder can have a space in its name."""
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder, 'Sam Lee').as_posix()
+            run = "import runpy, sys; sys.platform = 'win32'; runpy.run_path(sys.argv[1], run_name='__main__')"
+            done = subprocess.run([sys.executable, '-S', '-c', run, str(SKILL / 'scripts' / 'build.py')], capture_output=True, text=True, env={**os.environ, 'HOME': home, 'USERPROFILE': home})
+        self.assertIn(f'  python -m venv "{home}/.cache/retake"\n  "{home}/.cache/retake/Scripts/python" -m pip install "reportlab<5"', done.stderr)
+
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_the_key_stays_short(self):
         said = self.call('build.py', EXAMPLE)[0].stdout

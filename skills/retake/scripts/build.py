@@ -21,10 +21,13 @@ try:
     from reportlab.platypus import Flowable, KeepTogether, SimpleDocTemplate, Spacer, Table, TableStyle
 except ImportError as problem:
     missing = getattr(problem, 'name', None) == 'reportlab'
-    print('reportlab is missing.' if missing else f'reportlab is installed, but this Python cannot use it: {str(problem).splitlines()[0]}')
-    folder, start, inside = ('~/.cache/retake', 'python3', 'bin') if sys.platform != 'win32' else ((Path.home() / '.cache/retake').as_posix(), 'python', 'Scripts')
-    sys.exit(f'The PDFs need it. Install it with these two lines, then run this file with {folder}/{inside}/python\n'
-             f'  {start} -m venv {folder}\n  {folder}/{inside}/python -m pip install "reportlab<5"')
+    print('reportlab is missing.' if missing else f'reportlab is installed, but this Python cannot use it: {str(problem).splitlines()[0]}', flush=True)
+    start, folder, python = 'python3', '~/.cache/retake', '~/.cache/retake/bin/python'
+    if sys.platform == 'win32':                                     # PowerShell may not know ~, and a user's folder can have a space in it
+        start, folder = 'python', (Path.home() / '.cache/retake').as_posix()
+        folder, python = [f'"{x}"' if ' ' in x else x for x in (folder, folder + '/Scripts/python')]
+    sys.exit(f'The PDFs need it. Install it with these two lines, then run this file with {python}\n'
+             f'  {start} -m venv {folder}\n  {python} -m pip install "reportlab<5"')
 
 from reportlab.lib import colors
 from reportlab.pdfbase.pdfmetrics import stringWidth

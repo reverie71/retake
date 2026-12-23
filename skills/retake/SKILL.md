@@ -20,7 +20,7 @@ Read these before you do or ask anything else:
 - `references/aiming.md`: how to name a mistake, and how to write a problem that catches it
 - `references/calculus-and-stats.md`: only when the test has calculus, statistics or probability
 
-They are in the folder this file is in. The commands below call that folder `SKILL_DIR`: put its full path there. On Windows, write `python` for `python3`, and `~/.cache/retake/Scripts/python` for `~/.cache/retake/bin/python`.
+They are in the folder this file is in. The commands below call that folder `SKILL_DIR`: put its full path there. On Windows, write `python` for `python3`.
 
 ## 1. Pick the version
 
@@ -109,8 +109,8 @@ python3 "SKILL_DIR/scripts/build.py" "FOLDER/test.json"
 ```
 
 If it says reportlab is missing or can't be used, use the first of these that works:
-1. `~/.cache/retake/bin/python "SKILL_DIR/scripts/build.py" "FOLDER/test.json"`. It works if reportlab was installed last time.
-2. Ask the student if you may install reportlab. If yes, run `python3 -m venv ~/.cache/retake && ~/.cache/retake/bin/python -m pip install 'reportlab<5'`, then go back to 1.
+1. `~/.cache/retake/bin/python "SKILL_DIR/scripts/build.py" "FOLDER/test.json"`. It works if reportlab was installed last time. On Windows, start it with the path that the script just printed.
+2. Ask the student if you may install reportlab. If yes, run the two lines that the script printed, then go back to 1.
 
 ## 6. Look at every page
 

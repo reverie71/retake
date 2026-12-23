@@ -39,7 +39,7 @@ Or attach a graded quiz, as photos or a PDF:
 
 With a graded quiz, it lists what you missed, asks if the list is right, and then writes new problems for each one.
 
-You need Python 3.9 or newer. The PDFs also need `reportlab`, and your agent will ask before installing it.
+It works on Mac, Windows and Linux, and needs Python 3.9 or newer. The PDFs also need `reportlab`, and your agent will ask before installing it.
 
 ## See an example
 
