@@ -1,0 +1,40 @@
+# Aiming at a mistake
+
+## Name the mistake
+
+Find the first wrong line, then say what was done, not which topic it was.
+
+| Too vague | Say this |
+|---|---|
+| Factoring | Taking out a negative without flipping every sign |
+| Logs | Turning log(a + b) into log a + log b |
+| Trig equations | Stopping at the first angle and missing the second |
+| Careless | Dropping the minus when copying the next line |
+
+Sort each one:
+- **Slip**: they did the same step right somewhere else. Aim with 2 parts.
+- **Gap**: they did it wrong every time, or left it blank. Aim with 3 parts, from easier to harder, and write longer reasons in the key.
+- **Unfinished**: right so far, but it stopped early (not factored completely, one solution of two). Aim with parts where stopping early looks finished.
+- **Misread**: they answered a different question. Aim with the same kind of wording.
+
+If the same mistake shows up in two topics, list it once and practice it in both.
+
+## Write a problem that catches it
+
+1. Work out what the student would write if they made the mistake again.
+2. Change the numbers until that wrong answer is different from the right one and still looks reasonable. If the mistake makes no difference to the answer, the problem doesn't test it.
+3. Put that wrong answer in `watch`, with the reason it is wrong.
+
+For each mistake, make the parts different from each other:
+- one that looks like the problem they missed, with new numbers
+- one where it hides inside another topic from the same test
+- one where the usual shortcut fails, such as an extraneous answer that is positive
+
+Mix in a part where the trap is not there, when a student could pass by always doing the same thing.
+
+## Keep it fair
+
+- Match the class: its words, its notation, and whether a calculator is allowed.
+- Match how hard the graded work was. One or two parts can go a step past it, not all of them.
+- Don't use a method the class hasn't covered. If you aren't sure, ask.
+- Don't tell the student in the test which mistake a part is about.

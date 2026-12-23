@@ -1,0 +1,1333 @@
+#!/usr/bin/env python3
+"""Checks a practice test and its answer key.
+
+    python3 check.py test.json [--avoid older-test.json ...] [--json report.json]
+
+It works out each answer from the problem itself and compares it with the key, then checks every equation in the worked
+steps. Anything it could not check is listed. It exits with 1 if something is wrong. Standard library only.
+How to write test.json: references/test-format.md and references/checks.md.
+"""
+import argparse
+import itertools
+import json
+import math
+import random
+import re
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mathread as M
+from mathread import MathError, Unknown, Vec, World, chain, close, letters, nice, parse, show, statements
+
+FROM_PROBLEM, FROM_SETUP, WORKS, NOT_CHECKED = 'solved', 'setup', 'works', 'none'
+LEVELS = {
+    FROM_PROBLEM: 'worked out from the problem',
+    FROM_SETUP: 'math checked, but a person should read the setup',
+    WORKS: 'the answer works, but others were not ruled out',
+    NOT_CHECKED: 'not checked by the script',
+}
+CHECKS = {'solve', 'inequality', 'equal', 'value', 'find', 'fits', 'point', 'sequence', 'match', 'none'}
+FORMS = {'factored', 'expanded', 'no_variable_in_denominator', 'no_radical_in_denominator', 'no_negative_exponents',
+         'simple_radicals', 'single_log', 'lowest_terms'}
+KEYS = {
+    'test': {'title', 'angles', 'misses', 'avoid', 'problems', 'subtitle'},
+    'miss': {'id', 'what', 'source', 'original'},
+    'problem': {'title', 'lead', 'note', 'columns', 'figure', 'parts'},
+    'part': {'ask', 'room', 'figure', 'aims', 'answer', 'steps', 'watch', 'check', 'let'},
+    'step': {'work', 'why', 'heading', 'note', 'figure', 'text', 'only'},
+}
+
+
+class BadTest(Exception):
+    """The test file itself is not written the right way."""
+
+
+# ---------------------------------------------------------------- text helpers
+def spans(text):
+    """The math in a piece of text: everything between $ and $. A price is written \\$5."""
+    return re.findall(r'\$([^$]*)\$', (text or '').replace('\\$', '¤'))
+
+
+def plain(text):
+    return ' '.join(M.tokenize(text))
+
+
+def as_list(x):
+    return [] if x is None else list(x) if isinstance(x, (list, tuple)) else [x]
+
+
+def work_lines(step):
+    """The math lines of a step: (math, True when it is a line of work rather than math inside a sentence)."""
+    out = []
+    for line in as_list(step.get('work')):
+        if line.startswith('~') or '$' in line.replace('\\$', ''):
+            found = spans(line)                                     # "$x = 3$ or $x = 5$" is work too, just on one line
+            rest = re.sub(r'\$[^$]*\$|\bor\b|\band\b|[~,.\s]', '', line)
+            out += [(s, not rest and all(re.search('[=<>≤≥≈]', x) for x in found)) for s in found]
+        else:
+            out.append((line, True))
+    return out
+
+
+def label(p, k, count):
+    """1 for a problem with one part, else 1a, 1b, ..."""
+    return str(p) if count == 1 else f'{p}{"abcdefghijklmnopqrstuvwxyz"[k]}'
+
+
+def figures_of(*holders):
+    """Every figure in these problems or parts, with rows opened up."""
+    todo = [h['figure'] for h in holders if h.get('figure')]
+    out = []
+    while todo:
+        f = todo.pop(0)
+        todo += f.get('figures', [])
+        out.append(f)
+    return out
+
+
+# ---------------------------------------------------------------- the result
+class Part:
+    """What the check found for one part."""
+
+    def __init__(self, name):
+        self.name, self.level, self.how = name, NOT_CHECKED, []
+        self.wrong, self.true, self.unchecked = [], 0, []
+
+    def fail(self, message):
+        if message not in self.wrong:
+            self.wrong.append(message)
+
+
+class Report:
+    def __init__(self, title):
+        self.title, self.parts, self.wrong, self.notes, self.misses = title, [], [], [], []
+
+    @property
+    def ok(self):
+        return not self.wrong and not any(p.wrong for p in self.parts)
+
+    def count(self, *levels):
+        return sum(p.level in levels for p in self.parts)
+
+    def as_dict(self):
+        return {'title': self.title, 'ok': self.ok, 'wrong': self.wrong, 'notes': self.notes,
+                'misses': [{'id': i, 'what': w, 'parts': p} for i, w, p in self.misses],
+                'parts': [{'part': p.name, 'level': p.level, 'how': p.how, 'wrong': p.wrong, 'equations_true': p.true,
+                           'equations_not_checked': p.unchecked} for p in self.parts]}
+
+    def text(self):
+        out = [f'Checking "{self.title}"', '']
+        width = max([len(p.name) for p in self.parts] + [4])
+        for p in self.parts:
+            mark = 'WRONG' if p.wrong else 'ok' if p.level != NOT_CHECKED else '--'
+            out.append(f'  {p.name:<{width}}  {mark:<5}  {LEVELS[p.level]}' + (f' ({"; ".join(p.how)})' if p.how else ''))
+            out += [f'  {"":<{width}}         -> {w}' for w in p.wrong]
+        if self.misses:
+            out += ['', 'What was missed, and where it is practiced:']
+            out += [f'  {what}: {", ".join(parts) or "nowhere"}' for _, what, parts in self.misses]
+        out += ['', f'Answers: {self.count(FROM_PROBLEM)} worked out from the problem, {self.count(FROM_SETUP)} checked from a '
+                    f'setup, {self.count(WORKS)} tried in the problem, {self.count(NOT_CHECKED)} not checked']
+        skipped = [(p.name, *u) for p in self.parts for u in p.unchecked]
+        out.append(f'Equations in the key: {sum(p.true for p in self.parts)} true, {len(skipped)} not checked')
+        out += [f'  {name} {where}: {math}   ({why})' for name, where, math, why in skipped]
+        out += [f'Note: {n}' for n in self.notes]
+        wrong = len(self.wrong) + sum(len(p.wrong) for p in self.parts)
+        out += [f'WRONG: {w}' for w in self.wrong]
+        out += ['', 'RESULT: everything that was checked is right' if self.ok else f'RESULT: {wrong} thing{"s" * (wrong != 1)} to fix']
+        return '\n'.join(out)
+
+
+# ---------------------------------------------------------------- is the file written the right way?
+def validate(test):
+    def known(thing, kind, where):
+        if not isinstance(thing, dict):
+            raise BadTest(f'{where} should be an object with {{ }}')
+        extra = sorted(set(thing) - KEYS[kind])
+        if extra:
+            raise BadTest(f'{where}: "{extra[0]}" is not something a {kind} can have (allowed: {", ".join(sorted(KEYS[kind]))})')
+
+    known(test, 'test', 'the test')
+    if not test.get('title') or not test.get('problems'):
+        raise BadTest('the test needs a "title" and "problems"')
+    if test.get('angles', 'degrees') not in ('degrees', 'radians'):
+        raise BadTest('"angles" is either "degrees" or "radians"')
+    ids = set()
+    for m in test.get('misses', []):
+        known(m, 'miss', 'a miss')
+        if not m.get('id') or not m.get('what'):
+            raise BadTest('every miss needs an "id" and a "what"')
+        ids.add(m['id'])
+    for n, p in enumerate(test['problems'], 1):
+        known(p, 'problem', f'problem {n}')
+        if not p.get('parts'):
+            raise BadTest(f'problem {n} has no parts')
+        for k, part in enumerate(p['parts']):
+            name = label(n, k, len(p['parts']))
+            known(part, 'part', name)
+            for need in ('ask', 'answer', 'steps', 'check'):
+                if not part.get(need):
+                    raise BadTest(f'{name} has no "{need}"' + (': use {"type": "none", "why": "..."} if it can\'t be checked'
+                                                               if need == 'check' else ''))
+            for s in part['steps']:
+                known(s, 'step', f'{name}, a step')
+            for c in as_list(part['check']):
+                if not isinstance(c, dict) or c.get('type') not in CHECKS:
+                    raise BadTest(f'{name}: the check type should be one of {", ".join(sorted(CHECKS))}')
+                bad = set(as_list(c.get('form'))) - FORMS
+                if bad:
+                    raise BadTest(f'{name}: "{sorted(bad)[0]}" is not a form (allowed: {", ".join(sorted(FORMS))})')
+            for a in as_list(part.get('aims')):
+                if a not in ids:
+                    raise BadTest(f'{name} aims at "{a}", which is not the id of a miss')
+            for where, text in [('ask', part['ask']), ('answer', part['answer']), ('watch', part.get('watch'))]:
+                if (text or '').replace('\\$', '').count('$') % 2:
+                    raise BadTest(f'{name}: a $ is not closed in the {where} (a price is written \\\\$5 in the file)')
+
+
+# ---------------------------------------------------------------- one part
+class PartCheck:
+    def __init__(self, name, part, problem, degrees):
+        self.name, self.part, self.problem, self.degrees = name, part, problem, degrees
+        self.out = Part(name)
+        self.random = random.Random('retake ' + name)
+        self.given_text = [s for s in spans(part['ask']) + spans(problem.get('lead'))]
+        self.figures = figures_of(part, problem)
+        self.answers = spans(part['answer'])
+        self.worlds = [self.world()]
+        self.levels = []
+        self.guessed = {}                                           # letters given a value by a line in the key
+        self.later = []                                             # lines to try again once more letters have values
+        self.region = None                                          # for an inequality: where it is true
+
+    def world(self, **values):
+        return World(values, degrees=self.degrees)
+
+    def use(self, worlds):
+        """The worlds the worked steps are checked in. With several checks on one part, what they know is put together."""
+        old = self.worlds
+        many, one = (old, worlds) if len(old) > 1 or old[0].kind else (worlds, old)
+        for w in many:
+            for mine, extra in ((w.values, one[0].values), (w.sequences, one[0].sequences), (w.functions, one[0].functions)):
+                for k, v in extra.items():
+                    if len(one) == 1:
+                        mine.setdefault(k, v)
+        self.worlds = many
+
+    # ---- running
+    def run(self):
+        try:
+            for text in self.given_text + self.answers:
+                parse(text)
+        except MathError as err:
+            self.out.fail(str(err))
+            return self.out
+        for c in as_list(self.part['check']):
+            try:
+                self.levels.append(getattr(self, 'check_' + c['type'])(c))
+            except KeyError as err:
+                self.out.fail(f'the {c["type"]} check needs {err}')
+            except Unknown as err:
+                self.out.fail(f'the {c["type"]} check has no value for {err}')
+            except M.UNDEFINED as err:
+                self.out.fail(f'the {c["type"]} check could not run: {err or "it divides by zero or leaves the real numbers"}')
+        order = [NOT_CHECKED, FROM_SETUP, WORKS, FROM_PROBLEM]
+        self.out.level = min(self.levels, key=order.index) if self.levels else NOT_CHECKED
+        if any(x != NOT_CHECKED for x in self.levels) and NOT_CHECKED in self.levels:
+            self.say('only part of the answer was checked')
+        self.add_let()
+        self.check_steps()
+        return self.out
+
+    def say(self, how):
+        if how not in self.out.how:
+            self.out.how.append(how)
+
+    # ---- helpers for the checks
+    def in_problem(self, text):
+        """Is this math printed in the problem (or drawn in its figure)?"""
+        want = f' {plain(text)} '
+        if any(want in f' {plain(s)} ' for s in self.given_text):
+            return True
+        for f in self.figures:
+            if f.get('type') == 'table' and any(want == f' {plain(str(c).strip("$"))} ' for r in f.get('rows', []) for c in r):
+                return True
+            if any(want == f' {plain(c if isinstance(c, str) else c["of"])} ' for c in f.get('curves', [])):
+                return True
+            xs, ops = chain(parse(text))
+            if len(xs) == 2 and ops == ['='] and xs[0].tag == 'atom':
+                drawn = [(a.get('label'), Vec(*a['vec'])) for a in f.get('arrows', [])]
+                drawn += [(p.get('label'), complex(*p['at'])) for p in f.get('points', []) if f.get('type') == 'plane']
+                if any(n == xs[0].args[0] and close(M.evaluate(xs[1], self.world()), v) for n, v in drawn):
+                    return True
+        return False
+
+    def source(self, *texts):
+        """FROM_PROBLEM when everything the check starts from is printed in the problem."""
+        proven = [plain(a) for a in self.answers] if self.levels and not self.out.wrong and set(self.levels) == {FROM_PROBLEM} else []
+        missing = [t for t in texts if not self.in_problem(t) and plain(t) not in proven]
+        if missing:
+            self.say(f'"{missing[0]}" is not printed in the problem')
+        return FROM_SETUP if missing else FROM_PROBLEM
+
+    def chosen(self, c, count=None):
+        """The answers this check is about, as text: all of them, or the ones numbered in "answer"."""
+        if not self.answers:
+            raise MathError('the answer has no math in it: put the math between $ and $')
+        if c.get('answer') is None:
+            return self.answers if count is None else self.answers[:count]
+        try:
+            return [self.answers[k - 1] for k in as_list(c['answer'])]
+        except IndexError:
+            raise MathError(f'there is no answer number {c["answer"]}')
+
+    def compare_answer(self, text, true, digits=None, world=None, what=''):
+        """Does every value written in this answer equal the true value? 'x = 2/3 ≈ 0.67' has two of them."""
+        w = world or self.world()
+        ok = seen = False
+        for xs, ops in statements(parse(text)):
+            for k, x in enumerate(xs):
+                if x.tag == 'atom' and x.args[0] not in w.values and letters(x) and x.args[0] not in 'ei' or x.tag == 'sub':
+                    continue
+                try:
+                    vals = M.every_value(x, w)
+                except Unknown:
+                    continue
+                seen = True
+                rounded = digits is not None and '.' in show(x) or (k and ops[k - 1] == '≈')
+                if rounded:
+                    good = all(M.gap(v, true) <= M.rounding_room(x, w) for v in vals)
+                    if good and digits is not None:
+                        shown = [len(t.split('.')[1]) if '.' in t else 0 for t in M.atoms(x) if M.NUMBER.fullmatch(t)]
+                        if shown and max(shown) != digits:
+                            self.out.fail(f'{what}{show(x)} should have {digits} decimal place{"s" * (digits != 1)}')
+                else:
+                    good = all(close(v, true) for v in vals)
+                ok = ok or good
+                if not good:
+                    hint = ''
+                    if not rounded and all(M.gap(v, true) <= M.rounding_room(x, w) for v in vals) and '.' in show(x):
+                        hint = ' (if it is rounded, add "round" to the check)'
+                    self.out.fail(f'{what}the key says {show(x)}, but it should be {nice(true)}{hint}')
+        if not seen:
+            raise MathError(f'no value found in the answer "{text}"')
+        return ok
+
+    def define(self, given):
+        """Worlds from lines like 'u = ⟨3, 4⟩', 'f(x) = 2x + 1' and 'c = 5'."""
+        w = self.world()
+        for text in as_list(given):
+            xs, ops = chain(parse(text))
+            if ops != ['=']:
+                raise MathError(f'"{text}" should be like "u = ⟨3, 4⟩" or "f(x) = 2x + 1"')
+            name, body = xs
+            if name.tag == 'join' and name.args[0].tag == 'atom' and name.args[1].tag == 'group':
+                var = name.args[1].args[1]
+                if var.tag != 'atom':
+                    raise MathError(f'can\'t read the function in "{text}"')
+
+                def fn(v, body=body, var=var.args[0]):
+                    inner = w.copy(**{var: v})
+                    return M.evaluate(body, inner)
+                w.functions[name.args[0].args[0]] = fn
+            else:
+                w.values[show(name)] = M.evaluate(body, w)
+        return w
+
+    # ---- the checks
+    def check_none(self, c):
+        self.say(c.get('why') or 'no reason given')
+        return NOT_CHECKED
+
+    def check_solve(self, c):
+        """Solve the equation from scratch, then compare with every solution in the key."""
+        var, text = c.get('for', 'x'), c['equation']
+        xs, ops = chain(parse(text))
+        if ops != ['=']:
+            raise MathError('"equation" should have one equals sign')
+        world = self.define(c.get('given'))
+        inside = world.copy()
+
+        def f(x):
+            inside.values[var] = x
+            return M.real(M._add(M.evaluate(xs[0], inside), M.evaluate(xs[1], inside), -1))
+
+        def solves(x):
+            try:
+                inside.values[var] = x
+                return close(M.evaluate(xs[0], inside), M.evaluate(xs[1], inside), 1e-8)
+            except M.UNDEFINED:
+                return False
+
+        printed, rounded = [], []
+        rejected = [M.value(str(r), world) for r in as_list(c.get('rejected'))]
+        thrown_out = self.thrown_out()
+        for s in [] if c.get('no_solution') and not self.answers else self.chosen(c):
+            for st, st_ops in self._answers_for(s, var):
+                for k, x in enumerate(st):
+                    try:
+                        vals = M.every_value(x, world)
+                    except Unknown:
+                        continue
+                    if st_ops[k] == '≈' or (c.get('round') is not None and '.' in show(x)):
+                        rounded += [(v, M.rounding_room(x, world), show(x)) for v in vals]
+                    elif st_ops[k] == '=':
+                        printed += [v for v in vals if not any(close(v, u) for u in printed)]
+                        if s in thrown_out:
+                            rejected += [v for v in vals if not any(close(v, r) for r in rejected)]
+                        else:
+                            for v in vals:
+                                if any(close(v, r) for r in rejected):
+                                    self.out.fail(f'the answer lists {var} = {nice(v)} like a solution, but it is thrown out: '
+                                                  'say that it is extraneous')
+        listed = [v for v in printed if not any(close(v, r) for r in rejected)]
+        size = max([abs(M.real(v)) for v in printed + rejected] + [v for v, _, _ in rounded] + [10])
+        interval = c.get('interval')
+        if interval:
+            lo, hi = (M.real(M.value(str(x), world)) for x in interval)
+        else:
+            hi = min(max(50, 1.5 * size), 1e6)
+            lo = -hi
+        for r in rejected:
+            if solves(r) and (not interval or lo <= r <= hi):
+                self.out.fail(f'{var} = {nice(r)} is rejected in the key, but it does solve the equation')
+        roots = M.find_roots(f, lo, hi)
+        if interval and not c.get('include_end'):
+            roots = [r for r in roots if not close(r, hi)]
+        for v in listed:
+            if not solves(v):
+                self.out.fail(f'{var} = {nice(v)} does not solve {text}')
+            elif interval and not lo - 1e-9 <= v <= hi + 1e-9:
+                self.out.fail(f'{var} = {nice(v)} is outside the interval')
+        for v, room, shown in rounded:
+            if not any(abs(M.real(v) - r) <= room for r in roots):
+                near = min(roots, key=lambda r: abs(r - v), default=None)
+                self.out.fail(f'{var} = {shown} is not a rounded solution' + (f' (the closest is {nice(near)})' if near is not None else ''))
+        for r in roots:
+            if not any(close(r, v, 1e-6) for v in listed) and not any(abs(M.real(v) - r) <= room for v, room, _ in rounded):
+                self.out.fail(f'the key is missing the solution {var} = {nice(r)}')
+        if c.get('no_solution'):
+            if listed or rounded:
+                self.out.fail('the check says there is no solution, but the key gives one')
+        elif not listed and not rounded:
+            self.out.fail(f'no solution is written in the answer: write it as ${var} = ...$')
+        self.say(f'{"no solutions" if not roots else str(len(roots)) + " solution" + "s" * (len(roots) != 1)} '
+                            f'from {nice(lo)} to {nice(hi)}')
+        true = [v for v in listed if solves(v)]
+        true += [r for r in roots if not any(close(r, v, 1e-6) for v in true)]
+        tries = []
+        for kind, vals in (('true', true), ('rejected', rejected)):
+            for v in vals:
+                w = world.copy(**{var: v})
+                w.kind = kind
+                tries.append(w)
+        self.use(tries or [world])
+        return self.source(text)
+
+    def thrown_out(self):
+        """The answers that the key says are no good: '$x = 5$ ($x = -2$ is extraneous)' -> ['x = -2']"""
+        pieces = re.split(r'\$([^$]*)\$', self.part['answer'].replace('\\$', '¤'))
+        texts, maths = pieces[::2], pieces[1::2]
+        bad = [False] * len(maths)
+        for k, words in enumerate(texts):
+            if k < len(maths) and re.search(r'\b(not|reject|rejected|reject that|throw out)\s*$', words, re.I):
+                bad[k] = True                                       # "$x = 5$, not $x = -2$"
+            elif k and re.search(r"extraneous|reject|thrown|invalid|\b(do|does|is|are) not\b|n't", words, re.I):
+                bad[k - 1] = True
+                j = k - 1
+                while j and re.fullmatch(r'[\s,]*(and|or)?\s*', texts[j]) and re.search(r"\b(are|do)\b|don't|aren't", words, re.I):
+                    j -= 1                                          # "$x = 1$ and $x = 2$ are extraneous"
+                    bad[j] = True
+        return [m for m, b in zip(maths, bad) if b]
+
+    @staticmethod
+    def _answers_for(text, var):
+        """The values given to var: 'x = 1/2 ≈ 0.5' -> [([1/2, 0.5], ['=', '≈'])]. 'x = 3, 5' gives both."""
+        out, last = [], False
+        for xs, ops in statements(parse(text)):
+            if xs[0].tag == 'atom' and xs[0].args[0] == var and ops:
+                out.append((xs[1:], ops))
+                last = True
+            elif last and not ops:
+                out.append((xs, ['=']))
+            else:
+                last = False
+        return out
+
+    def check_inequality(self, c):
+        """The answer is true for the same numbers as the inequality: tried on both sides of every edge, and at the edges."""
+        var, text = c.get('for', 'x'), c['inequality']
+        xs, ops = chain(parse(text))
+        if not ops or any(op not in '<>≤≥' for op in ops):
+            raise MathError('"inequality" should have <, >, ≤ or ≥')
+        world = self.define(c.get('given'))
+        said, edges = [], []
+        for s in self.answers if c.get('answer') is None else self.chosen(c):
+            for st, st_ops in statements(parse(s)):
+                if st_ops and any(var in letters(x) for x in st):
+                    said.append((st, st_ops))
+                    edges += [M.real(M.evaluate(x, world)) for x in st if var not in letters(x)]
+        words = self.part['answer'].lower()
+        if len(said) > 1 and re.search(r'\band\b', words):
+            raise MathError(f'write the answer as one line, like $-1 < {var} < 3$, or with "or" between two parts')
+        everything = 'all real' in words
+        if not said and not everything and 'no solution' not in words:
+            raise MathError(f'write the answer like ${var} > 3$, "All real numbers" or "No solution"')
+        size = min(max([50] + [1.5 * abs(v) for v in edges]), 1e6)
+        inside = world.copy()
+
+        def between(p, q):
+            def f(x):
+                inside.values[var] = x
+                return M.real(M.evaluate(p, inside)) - M.real(M.evaluate(q, inside))
+            return f
+        for p, q in zip(xs, xs[1:]):
+            edges += M.find_roots(between(p, q), -size, size)
+        edges = sorted(set(edges))
+        tries = edges + [v + d for v in edges for d in (-.001, .001)] + [(a + b) / 2 for a, b in zip(edges, edges[1:])]
+        tries += [-size + 2 * size * (k + .37) / 400 for k in range(400)]
+        self.region = {'var': var, 'world': world, 'tries': sorted(tries), 'edges': edges}
+        want = self.region['true'] = self.where_true(xs, ops)
+        got = set().union(*(self.where_true(*s) for s in said)) if said else set(range(len(tries))) if everything else set()
+        if got != want:
+            at = min(got ^ want, key=lambda k: (self.region['tries'][k] not in edges, abs(self.region['tries'][k])))
+            v = self.region['tries'][at]
+            self.out.fail(f'{var} = {nice(v)} {"makes" if at in want else "does not make"} {text} true, but the answer '
+                          f'{"leaves it out" if at in want else "includes it"}')
+        self.say(f'same numbers from {nice(-size)} to {nice(size)}')
+        self.use([world])
+        return self.source(text)
+
+    def where_true(self, xs, ops):
+        """Which of the numbers that are tried make this true. At an edge the two sides are equal, so < is false and ≤ is true."""
+        out, w = set(), self.region['world'].copy()
+        for k, v in enumerate(self.region['tries']):
+            w.values[self.region['var']] = v
+            try:
+                sides = [M.real(M.evaluate(x, w)) for x in xs]
+            except M.UNDEFINED:
+                continue
+            if all((op in '≤≥=≈') if close(p, q) else (p < q) == (op in '<≤') and op not in '=≈' for op, p, q in zip(ops, sides, sides[1:])):
+                out.add(k)
+        return out
+
+    def region_line(self, xs, ops, text, where, skip, work):
+        """A line about x in an inequality problem. Returns where it is true, for a line of work with an inequality in it."""
+        got = self.where_true(xs, ops)
+        if all(op == '=' for op in ops):                            # x = 3 is an edge of the answer, or a number being tried
+            if any(self.region['tries'][k] in self.region['edges'] for k in got):
+                self.out.true += 1
+            elif work:
+                self.out.fail(f'{where}: "{text}" is not an edge of the answer')
+            else:
+                skip('a number to try')
+            return None
+        if where.startswith('step') and 'words' not in where:
+            return got
+        if got == self.region['true']:
+            self.out.true += 1
+        else:
+            skip('a condition, not a fact')
+        return None
+
+    def samples(self, names, world, positive=False):
+        """Worlds with random values for these letters, some negative unless the problem says positive."""
+        out = []
+        for k in range(12):
+            vals = {n: self.random.uniform(.4, 2.6) * (1 if positive or k < 6 else self.random.choice((-1, 1))) for n in sorted(names)}
+            out.append(world.copy(**vals))
+        return out
+
+    def check_equal(self, c):
+        """The answer equals the expression for many random values, and is in the form that was asked for."""
+        text, world = c['expression'], self.define(c.get('given'))
+        tree = parse(text)
+        names = {n for n in letters(tree) if n not in world.values and n not in world.functions and n not in 'ei'}
+        worlds = self.samples(names, world, c.get('assume') == 'positive')
+        for s in self.chosen(c, 1):
+            xs, _ = chain(parse(s))
+            answer = xs[-1]
+            if plain(show(answer)) == plain(show(tree)):
+                self.out.fail('the answer is the same as the problem')
+            tried = 0
+            for w in worlds:
+                w.complex = 'i' in M.atoms(tree) and 'i' not in w.values
+                try:
+                    want = M.evaluate(tree, w)
+                except M.UNDEFINED:
+                    continue
+                try:
+                    got = M.evaluate(answer, w)
+                except M.UNDEFINED:
+                    got = None
+                tried += 1
+                if got is None or not close(got, want, 1e-8):
+                    at = ', '.join(f'{n} = {w.values[n]:.3g}' for n in sorted(names))
+                    self.out.fail(f'{show(answer)} does not equal {text}' + (f' (at {at}: {"undefined" if got is None else nice(got)}, '
+                                  f'not {nice(want)})' if at else f' ({nice(got) if got is not None else "undefined"}, not {nice(want)})'))
+                    break
+            if not tried:
+                raise MathError('the expression is undefined for every value that was tried')
+            for form in as_list(c.get('form')):
+                self.check_form(form, answer)
+        self.use(worlds if names else [world])
+        self.say(f'equal at {tried} random values' if names else 'same value')
+        return self.source(text)
+
+    def check_form(self, form, e):
+        say = self.out.fail
+        fracs = [x for x in M.walk(e) if x.tag == 'frac']
+        negative = lambda x: x.tag == 'pow' and (M.exact(x.args[1]) or 0) < 0
+        if form == 'no_variable_in_denominator':
+            if any(letters(f.args[1]) for f in fracs):
+                say('a variable is still in a denominator')
+        elif form == 'no_negative_exponents':
+            if any(negative(x) for x in M.walk(e)):
+                say('there is still a negative exponent')
+        elif form == 'no_radical_in_denominator':
+            if any(y.tag == 'root' or y.tag == 'pow' and (M.exact(y.args[1]) or Fraction(1)).denominator > 1
+                   for f in fracs for y in M.walk(f.args[1])):
+                say('a root is still in a denominator')
+        elif form == 'single_log':
+            logs = [a for a in M.atoms(e) if a in ('log', 'ln')]
+            top = M._flat(e)[0]
+            if len(logs) != 1 or not (top.tag == 'atom' and top.args[0] in ('log', 'ln') or top.tag == 'sub'):
+                say('this is not a single log')
+        elif form == 'lowest_terms':
+            for f in fracs:
+                p, q = M.exact(f.args[0]), M.exact(f.args[1])
+                if p is not None and q is not None and (p.denominator != 1 or q.denominator != 1 or math.gcd(int(p), int(q)) > 1):
+                    say(f'{show(f)} is not in lowest terms')
+        elif form == 'simple_radicals':
+            for x in M.walk(e):
+                n = M.exact(x.args[1]) if x.tag == 'root' else None
+                if n is None:
+                    continue
+                if n.denominator != 1:
+                    say(f'{show(x)} has a fraction under the root')
+                elif any(abs(int(n)) % k ** x.args[0] == 0 for k in range(2, int(abs(n) ** (1 / x.args[0]) + 1e-9) + 1)):
+                    say(f'{show(x)} can be simplified more')
+        elif form == 'expanded':
+            sums = lambda x: M.unwrap(x).tag == 'binary' and M.unwrap(x).args[0] in '+-'
+            if any(x.tag in ('join',) and any(sums(y) for y in x.args) or x.tag == 'pow' and sums(x.args[0]) for x in M.walk(e)):
+                say('this is not fully expanded')
+        elif form == 'factored':
+            self.check_factored(e)
+
+    def check_factored(self, e):
+        def factors(x):
+            x = M.unwrap(x)
+            if x.tag == 'unary' and x.args[0] == '-':
+                return factors(x.args[1])
+            if x.tag == 'join' or x.tag == 'binary' and x.args[0] == '·':
+                return [f for y in x.args if isinstance(y, M.Expr) for f in factors(y)]
+            if x.tag == 'pow' and (M.exact(x.args[1]) or Fraction(1, 2)).denominator == 1:
+                return factors(x.args[0])
+            return [x]
+        fs = factors(e)
+        if len(fs) == 1 and M.unwrap(fs[0]).tag == 'binary':
+            self.out.fail('the answer is a sum, so it is not factored')
+            return
+        for f in fs:
+            p = M.polynomial(f)
+            if p is None or len(p) < 2:
+                continue
+            left = leftover_factor(p)
+            if left:
+                self.out.fail(f'({show(f)}) can still be factored: {left}')
+            elif max(sum(k for _, k in m) for m in p) > 3 and not is_sum_of_two(p):
+                self.say(f'could not be sure ({show(f)}) is fully factored')
+
+    def check_value(self, c):
+        """Work out one expression. "expression" is printed in the problem, "compute" is a setup written for the check."""
+        text = c.get('expression') or c.get('compute')
+        if not text:
+            raise KeyError('expression')
+        world = self.define(c.get('given'))
+        world.complex = 'i' in M.atoms(parse(text)) and 'i' not in world.values
+        true = M.evaluate(parse(text), world)
+        world.complex = False
+        for s in self.chosen(c, 1):
+            self.compare_answer(s, true, c.get('round'), world)
+        for f in as_list(c.get('form')):
+            for s in self.chosen(c, 1):
+                self.check_form(f, chain(parse(s))[0][-1])
+        self.use([world])
+        if c.get('compute'):
+            seen = {a for s in self.given_text for a in M.atoms(parse(s))}
+            words = (self.part['ask'] + ' ' + (self.problem.get('lead') or '')).replace('\\$', '')
+            seen |= {n.replace(',', '') for n in M.NUMBER.findall(words)}
+            new = sorted({a for a in M.atoms(parse(text)) if M.NUMBER.fullmatch(a) and a.replace(',', '') not in seen} - {'1', '2'})
+            self.say(f'setup: {text}' + (f'; {", ".join(new)} not in the problem' if new else ''))
+            return FROM_SETUP
+        return self.source(text, *as_list(c.get('given')))
+
+    def check_find(self, c):
+        """Work out things like u - 2v, |u|, f(-2) or "direction of u" from what the problem gives."""
+        given, finds = as_list(c.get('given')), as_list(c['find'])
+        world = self.define(given)
+        texts = self.chosen(c)
+        if len(texts) < len(finds):
+            raise MathError(f'it looks for {len(finds)} answers, but the key has {len(texts)}')
+        per = [[t] for t in texts] if len(texts) == len(finds) else None
+        if per is None:
+            if len(finds) != 1:
+                raise MathError(f'it looks for {len(finds)} answers, but the key has {len(texts)}: use "answer" to pick')
+            per = [texts]
+        for what, answers in zip(finds, per):
+            if what.startswith('direction of '):
+                v = M.value(what[13:], world)
+                x, y = v.v if isinstance(v, Vec) else (v.real, v.imag)
+                true = world.from_radians(math.atan2(y, x)) % world.from_radians(2 * math.pi)
+            else:
+                tree = parse(what)
+                world.complex = 'i' in M.atoms(tree) and 'i' not in world.values
+                true = M.evaluate(tree, world)
+                world.complex = False
+            for s in answers:
+                self.compare_answer(s, true, c.get('round'), world, f'{what}: ')
+        self.use([world])
+        self.say('found ' + ', '.join(finds))
+        return self.source(*given)
+
+    def check_fits(self, c):
+        """Put the answer's values into every equation or condition of the problem."""
+        given, conditions = as_list(c.get('given')), as_list(c['equations'])
+        world = self.define(given)
+        for s in self.chosen(c):
+            for xs, ops in statements(parse(s)):
+                if ops and ops[0] == '=' and xs[0].tag in ('atom', 'sub'):
+                    self.take_answer(xs[0], xs[1], world)
+        for text in conditions:
+            xs, ops = chain(parse(text))
+            if not ops:
+                raise MathError(f'"{text}" is not an equation')
+            if not M.holds(xs, ops, world):
+                self.out.fail(f'the answer does not fit {text}')
+        rules = [n for n in world.functions if n in {show(xs[0]) for s in self.chosen(c) for xs, _ in statements(parse(s))}]
+        body = next((xs[1] for s in self.chosen(c) for xs, ops in statements(parse(s)) if ops and rules == [show(xs[0])]), None)
+        if body is not None:                                        # y = 2x + 1: the steps should be true all along the line
+            x = next(iter({n for n in letters(body) if n not in world.values and n not in 'ei'}))
+            tries = [self.random.uniform(-3, 3) for _ in range(4)]
+            self.use([world.copy(**{x: v, rules[0]: world.functions[rules[0]](v)}) for v in tries])
+        else:
+            self.use([world])
+        self.say(f'fits {len(conditions)} condition{"s" * (len(conditions) != 1)}')
+        return FROM_SETUP if self.source(*given, *conditions) == FROM_SETUP else WORKS
+
+    @staticmethod
+    def take_answer(name, body, world):
+        """'x = 3' is a value. 'y = 2x + 1' can be used as y(3), and 't_{n} = 3n' as t_{5}."""
+        free = {n for n in letters(body) if n not in world.values and n not in 'ei'}
+        if name.tag == 'sub' and len(letters(name.args[1])) == 1:
+            n = next(iter(letters(name.args[1])))
+            world.sequences[name.args[0].args[0]] = lambda k: M.evaluate(body, world.copy(**{n: float(k)}))
+        elif len(free) == 1:
+            x = next(iter(free))
+            world.functions[show(name)] = lambda v: M.evaluate(body, world.copy(**{x: v}))
+        else:
+            world.values[show(name)] = M.evaluate(body, world)
+
+    def check_point(self, c):
+        """Every point in the answer is the same place as the given point, written in the way that was asked for."""
+        text, world = c['given'], self.world()
+        place = M.value(text, world)
+        if not isinstance(place, (complex, Vec)):
+            raise MathError(f'"{text}" is not a point')
+        if c.get('choices'):
+            options = [s for s in spans(self.part['ask']) if s[:1] in '(⟨' and plain(s) != plain(text)]
+            want = {plain(s) for s in options if close(M.value(s, world), place, 1e-9)}
+            got = {plain(s) for s in self.answers}
+            for s in sorted(want - got):
+                self.out.fail(f'{s.replace(" ", "")} is also the same point')
+            for s in sorted(got - want):
+                self.out.fail(f'{s.replace(" ", "")} is not the same point')
+            self.say(f'{len(want)} of {len(options)} choices match')
+        else:
+            texts, forms = self.chosen(c), as_list(c.get('forms'))
+            if forms and len(forms) != len(texts):
+                raise MathError(f'there are {len(forms)} forms but {len(texts)} answers')
+            for k, s in enumerate(texts):
+                self.compare_answer(s, place, c.get('round'), world)
+                pair = next((x.args[1].args for x in M.walk(parse(s)) if x.tag == 'group' and x.args[1].tag == 'list'), None)
+                for cond in as_list(forms[k]) if forms else []:
+                    if pair is None or len(pair) != 2:
+                        raise MathError(f'"{s}" is not a point')
+                    w = self.world(**{'r': M.evaluate(pair[0], world), 'θ': M.evaluate(pair[1], world),
+                                      'x': M.evaluate(pair[0], world), 'y': M.evaluate(pair[1], world)})
+                    xs, ops = chain(parse(cond))
+                    if not M.holds(xs, ops, w):
+                        self.out.fail(f'{s} does not have {cond}')
+            self.say('same point')
+        x, y = place.v if isinstance(place, Vec) else (place.real, place.imag)
+        full = world.from_radians(2 * math.pi)
+        self.use([self.world(**{'r': math.hypot(x, y), 'θ': world.from_radians(math.atan2(y, x)) % full, 'x': x, 'y': y})])
+        return self.source(text)
+
+    def check_sequence(self, c):
+        """Build the sequence from its terms, its rule or its formula, then compare."""
+        given = c['given']
+        name, f, first, known = make_sequence(given, self.define(c.get('letters')))
+        find, text = c['find'], ' '.join(self.answers)
+        world = self.world()
+        last = first + (known if known else 12) - 1
+        ns = list(range(first, last + 1))
+        starts = [str(t) for t in as_list(given.get('terms'))] + as_list(given.get('start')) + \
+                 [given[k] for k in ('rule', 'formula') if given.get(k)]
+        better = f
+        if find == 'formula':
+            for s in self.chosen(c, 1):
+                xs, ops = chain(parse(s))
+                if xs[0].tag != 'sub' or not ops:
+                    raise MathError('write the formula like $t_{n} = ...$')
+                n_name = show(xs[0].args[1])
+                for x in xs[1:]:
+                    for n in ns:
+                        got = M.evaluate(x, self.world(**{n_name: float(n)}))
+                        if not close(got, f(n)):
+                            self.out.fail(f'the formula {show(x)} gives {nice(got)} for term {n}, but it should be {nice(f(n))}')
+                            break
+                body = xs[1]
+                better = lambda n, body=body, n_name=n_name: M.evaluate(body, self.world(**{n_name: float(n)}))
+            self.say(f'same {len(ns)} terms')
+        elif find == 'rule':
+            parts = [s for s in self.chosen(c) if chain(parse(s))[1][:1] == ['=']]
+            rule = next((s for s in parts if letters(chain(parse(s))[0][0].args[1] if chain(parse(s))[0][0].tag == 'sub' else parse('0'))), None)
+            if rule is None:
+                raise MathError('write the rule like $t_{1} = 5$ and $t_{n+1} = 2t_{n} - 3$')
+            _, g, g_first, _ = make_sequence({'rule': rule, 'start': [s for s in parts if s != rule]}, self.world())
+            if g_first != first:
+                self.out.fail(f'the rule starts at term {g_first}, but the sequence starts at term {first}')
+            for n in range(max(first, g_first), last + 1):
+                if not close(g(n), f(n)):
+                    self.out.fail(f'the rule gives {nice(g(n))} for term {n}, but it should be {nice(f(n))}')
+                    break
+            self.say(f'same {len(ns)} terms')
+        elif find in ('terms', 'sum'):
+            which = as_list(c['which'])
+            if known and max(which) > last:
+                f = continue_pattern(f, first, last)
+                if f is None:
+                    raise MathError(f'only {known} terms are given: check the formula first, then give it to this check')
+            if find == 'sum':
+                wants = [sum(f(k) for k in range(first, which[-1] + 1))]
+            else:
+                wants = [f(k) for k in which]
+            got = []
+            for s in self.chosen(c):
+                for xs, ops in statements(parse(s)):
+                    if xs[-1].tag != 'atom' or xs[-1].args[0] != '…':
+                        got.append(show(xs[-1]))
+            if len(got) != len(wants):
+                raise MathError(f'it looks for {len(wants)} value{"s" * (len(wants) != 1)}, but the answer has {len(got)}')
+            for k, (s, want) in enumerate(zip(got, wants)):
+                self.compare_answer(s, want, c.get('round'), world, f'term {which[k]}: ' if find == 'terms' else 'the sum: ')
+            self.say('sum' if find == 'sum' else f'term{"s" * (len(which) != 1)} {", ".join(map(str, which))}')
+        elif find == 'which':
+            xs, ops = chain(parse(c['where']))
+            hit = None
+            for n in range(first, 5000 if not known else last + 1):
+                w = self.world(**{'n': float(n)})
+                w.sequences[name] = f
+                try:
+                    found = M.holds(xs, ops, w)
+                except Unknown:                                     # t_{n-1} at the first term
+                    continue
+                if found:
+                    hit = n
+                    break
+            if hit is None:
+                raise MathError(f'no term has {c["where"]}')
+            self.compare_answer(self.chosen(c, 1)[0], float(hit), None, world, 'which term: ')
+            world.values['n'] = float(hit)
+            self.say(f'first term with {c["where"]}')
+        elif find == 'kind':
+            t = [f(n) for n in ns[:8]]
+            if len(t) < 3:
+                raise MathError('it needs at least 3 terms')
+            d = {round(b - a, 9) for a, b in zip(t, t[1:])}
+            r = {round(b / a, 9) for a, b in zip(t, t[1:])} if all(t) else {0, 1}
+            kind = 'arithmetic' if len(d) == 1 else 'geometric' if len(r) == 1 else 'neither'
+            words = self.part['answer'].lower()
+            said = 'neither' if 'neither' in words else next((k for k in ('arithmetic', 'geometric') if k in words), None)
+            if said != kind:
+                self.out.fail(f'the sequence is {kind}, but the key says {said or "nothing"}')
+            for s in self.answers:
+                xs, ops = chain(parse(s))
+                if ops and xs[0].tag == 'atom' and xs[0].args[0] in 'dr' and kind != 'neither':
+                    self.compare_answer(s, t[1] - t[0] if kind == 'arithmetic' else t[1] / t[0], c.get('round'), world)
+            if kind != 'neither':
+                world.values['d' if kind == 'arithmetic' else 'r'] = t[1] - t[0] if kind == 'arithmetic' else t[1] / t[0]
+            self.say(kind)
+        else:
+            raise MathError('"find" should be formula, rule, terms, sum, which or kind')
+        base = self.world(**world.values)
+        base.sequences[name] = better
+        if 'n' in base.values or 'n' in self.worlds[0].values:
+            self.use([base])
+        else:                                                       # a line with n in it should be true for every n
+            self.use([base.copy(n=float(n)) for n in (first + 1, first + 2, first + 4)
+                      if better is not f or not known or n + 1 <= last] or [base])
+        return self.source(*starts)
+
+    def check_match(self, c):
+        """Each equation is matched to the figure that shows it, and to no other."""
+        drawn = {}
+        for f in self.figures:
+            if f.get('title') and len(f.get('curves', [])) == 1:
+                cv = f['curves'][0]
+                drawn[f['title']] = cv if isinstance(cv, str) else cv['of']
+        said = dict(re.findall(r'\((\w+)\)\s*([A-Z])\b', self.part['answer']))
+        for key, eq in c['equations'].items():
+            if key not in said:
+                self.out.fail(f'({key}) has no match in the answer')
+                continue
+            fits = [g for g, of in drawn.items() if same_curve(eq, of, self.degrees)]
+            if fits != [said[key]]:
+                self.out.fail(f'({key}) {eq} is graph {" or ".join(fits) or "none of them"}, but the key says {said[key]}')
+        self.say(f'{len(c["equations"])} graphs')
+        return self.source(*c['equations'].values())
+
+    # ---- the worked steps
+    def add_let(self):
+        """Adds the values in "let": one value, a list of values that should all work, or "any"."""
+        let = self.part.get('let')
+        if not let:
+            return
+        for choice in as_list(let):
+            pools = {}
+            for name, vals in choice.items():
+                if vals == 'any':
+                    pools[name] = [self.random.uniform(.4, 2.6) for _ in range(3)]
+                else:
+                    pools[name] = [M.value(str(v), self.worlds[0]) for v in as_list(vals)]
+            made = []
+            for w in self.worlds:
+                for combo in itertools.product(*pools.values()):
+                    made.append(w.copy(**dict(zip(pools, combo))))
+            choice['_'] = made
+        self.worlds = [w for choice in as_list(let) for w in choice.pop('_')]
+        unique, seen = [], set()
+        for w in self.worlds:
+            key = (w.kind, tuple(sorted((k, repr(v)) for k, v in w.values.items())))
+            if key not in seen:
+                seen.add(key)
+                unique.append(w)
+        self.worlds = unique
+
+    def check_steps(self):
+        self.in_step = []
+        for s in spans(self.part['ask']):
+            self.line(s, 'ask', quiet=True)
+        self.last = None
+        n = 0
+        for st in self.part['steps']:
+            if st.get('work'):
+                n += 1
+            where = f'step {n}' if st.get('work') else 'note'
+            covered, about_x, self.in_step = set(), False, []
+            lines = work_lines(st)
+            for k, (math_text, is_work) in enumerate(lines):
+                goes_on = k + 1 < len(lines) and lines[k + 1][0].strip()[:1] in ('=', '≈')
+                got = self.line(math_text, where, work=is_work, goes_on=goes_on)
+                if got is not None:
+                    about_x = True
+                    covered |= got
+            if about_x:
+                self.coverage(st, where, covered)
+            if self.in_step:
+                self.same_region(st, where)
+            for t in (st.get('why'), st.get('note'), st.get('text'), st.get('heading')):
+                for s in spans(t):
+                    self.line(s, where + ' words', quiet=not re.search('[=<>≤≥≈]', s))
+        for args in self.later:                                     # now that every letter in the key has its value
+            self.statement(*args, again=True)
+        for s in self.answers:
+            self.line(s, 'answer', quiet=True)
+        for s in spans(self.part.get('watch')):
+            self.line(s, 'watch', quiet=True, soft=True)
+
+    def same_region(self, st, where):
+        """In an inequality problem, the lines of a step are together true for the same numbers as the inequality."""
+        texts = [t for t, _ in self.in_step]
+        if st.get('only'):
+            self.out.unchecked += [(where, t, 'about one case only') for t in texts]
+        elif all(got == self.region['true'] for _, got in self.in_step) or set().union(*(g for _, g in self.in_step)) == self.region['true']:
+            self.out.true += len(texts)
+        else:
+            self.out.fail(f'{where}: "{" or ".join(texts)}" is not true for the same numbers as the inequality in the problem '
+                          '(use "only" if the step is about one case)')
+
+    def coverage(self, st, where, covered):
+        """In a solving problem, the lines of a step together must keep every solution."""
+        true = [k for k, w in enumerate(self.worlds) if w.kind == 'true']
+        if st.get('only'):
+            wanted = [M.value(str(v), self.worlds[0]) for v in as_list(st['only'])]
+            true = [k for k in true if any(close(v, u) for v in self.worlds[k].values.values() for u in wanted)]
+        elif covered and all(self.worlds[k].kind == 'rejected' for k in covered):
+            return                                                  # a step that tests a value and throws it out
+        lost = [k for k in true if k not in covered]
+        if lost and covered:
+            shared = [n for n in self.worlds[lost[0]].values if n in self.worlds[-1].values]
+            var = as_list(self.part['check'])[0].get('for', 'x')
+            self.out.fail(f'{where}: {var if var in shared else "x"} = {nice(self.worlds[lost[0]].values.get(var, 0))} is a solution, '
+                          'but no line in this step is true for it (use "only" if the step is about one case)')
+
+    def line(self, text, where, work=False, quiet=False, soft=False, goes_on=False):
+        """Checks one piece of math in the key. For a solving problem, returns which solutions it is true for."""
+        def skip(why):
+            if not quiet and not (goes_on and why == 'no equals sign') and not self.in_problem(text.strip().lstrip('=≈')):
+                self.out.unchecked.append((where, text.strip(), why))
+
+        text = text.strip()
+        joined = text[:1] in ('=', '≈')
+        try:
+            tree = parse(text[1:] if joined else text)
+        except MathError as err:
+            self.out.fail(f'{where}: {err}')
+            return None
+        parts = statements(tree)
+        if joined:
+            if self.last is None:
+                self.out.fail(f'{where}: "{text}" continues a line, but there is nothing before it')
+                return None
+            parts[0] = ([self.last] + parts[0][0], [text[0]] + parts[0][1])
+        if work:
+            self.last = parts[-1][0][-1]
+        about = None
+        for xs, ops in parts:
+            got = self.statement(xs, ops, text, where, skip, work, soft)
+            if got is not None:
+                about = (about or set()) | got
+        return about
+
+    def statement(self, xs, ops, text, where, skip, work, soft, again=False):
+        def wait(why):
+            """Not enough letters have values yet: try once more at the end, unless a letter was used for two things."""
+            if again or any(self.guessed.get(n, 0) > 1 for x in xs for n in letters(x)):
+                skip(why)
+            else:
+                self.later.append((xs, ops, text, where, skip, work, soft))
+
+        if not ops:
+            if work:
+                skip('no equals sign')
+            return None
+        if self.region and any(self.region['var'] in letters(x) for x in xs):
+            try:
+                got = self.region_line(xs, ops, text, where, skip, work)
+            except Unknown as err:
+                skip(f'no value for {err}')
+                return None
+            if got is not None:
+                self.in_step.append((text, got))
+            return None
+        limits = any(op in '<>≤≥≠' for op in ops)
+        if limits and (where == 'ask' or any(self.guessed.get(n, 0) > 1 for x in xs for n in letters(x))):
+            skip('a condition, not a fact')                         # "with r > 0", "when cos θ > 1/3"
+            return None
+        if any(x in ('…', '?', '△', '∠', '∞') for e in xs for x in M.atoms(e)):
+            skip('can\'t be worked out')
+            return None
+        # "m = 4" gives m a value for the lines after it
+        name = show(xs[0]) if xs[0].tag in ('atom', 'sub') and letters(xs[0]) else None
+        new = name and ops[0] == '=' and name not in 'ei' and not again and (name in self.guessed or all(name not in w.values for w in self.worlds))
+        if new and xs[0].tag == 'sub' and any(xs[0].args[0].args[0] in w.sequences for w in self.worlds):
+            new = False
+        if new:
+            try:
+                vals = [M.evaluate(xs[1], w) for w in self.worlds]
+            except (Unknown, *M.UNDEFINED):
+                vals = None
+            if vals is None:
+                wait(f'no value for {name}')
+                return None
+            changed = name in self.guessed and not all(close(w.values[name], v) for w, v in zip(self.worlds, vals))
+            self.guessed[name] = self.guessed.get(name, 1) + changed
+            for w, v in zip(self.worlds, vals):
+                w.values[name] = v
+            if len(xs) == 2:
+                return None
+            xs, ops = xs[1:], ops[1:]
+        true, false, why = set(), [], None
+        for k, w in enumerate(self.worlds):
+            try:
+                if M.holds(xs, ops, w):
+                    true.add(k)
+                else:
+                    false.append(k)
+            except Unknown as err:
+                wait(f'no value for {err}')
+                return None
+            except M.UNDEFINED as err:
+                why = str(err) or 'undefined'
+        solving = any(w.kind for w in self.worlds)
+        var = as_list(self.part['check'])[0].get('for', 'x')
+        about_x = solving and any(var in letters(x) for x in xs)
+        if about_x:
+            if not true and false:
+                if where != 'ask':
+                    self.out.fail(f'{where}: "{text}" is not true for any solution')
+            elif not true:
+                skip(why or 'undefined')
+            else:
+                self.out.true += 1
+            return true
+        if false and not soft:
+            w = self.worlds[false[0]]
+            self.out.fail(f'{where}: "{text}" is not true' + self.sides(xs, ops, w))
+        elif true and not false:
+            self.out.true += 1
+        elif not true and not false:
+            skip(why or 'undefined')
+        return None
+
+    def sides(self, xs, ops, w):
+        try:
+            for op, p, q in zip(ops, xs, xs[1:]):
+                if not M.holds([p, q], [op], w):
+                    used = {n: w.values[n] for x in (p, q) for n in letters(x) if n in w.values}
+                    at = ' when ' + ', '.join(f'{n} = {nice(v)}' for n, v in sorted(used.items())) if used else ''
+                    return f' ({nice(M.evaluate(p, w))} and {nice(M.evaluate(q, w))}{at})'
+        except (Unknown, *M.UNDEFINED):
+            pass
+        return ''
+
+
+# ---------------------------------------------------------------- factoring, sequences and curves
+def leftover_factor(p):
+    """A way to factor this polynomial more, in words, or None."""
+    terms = list(p.items())
+    if all(c.denominator == 1 for _, c in terms):
+        g = 0
+        for _, c in terms:
+            g = math.gcd(g, int(c))
+        if g > 1:
+            return f'{g} divides every term'
+    shared = set.intersection(*({n for n, _ in m} for m, _ in terms))
+    if shared:
+        return f'{sorted(shared)[0]} is in every term'
+    if len(terms) == 2:
+        (m1, c1), (m2, c2) = terms
+
+        def is_power(m, c, k):
+            root = lambda n: round(n ** (1 / k)) ** k == n
+            return all(e % k == 0 for _, e in m) and root(abs(c.numerator)) and root(c.denominator)
+        if c1 * c2 < 0 and is_power(m1, c1, 2) and is_power(m2, c2, 2):
+            return 'it is a difference of squares'
+        if is_power(m1, c1, 3) and is_power(m2, c2, 3):
+            return 'it is a sum or difference of cubes'
+    names = {n for m, _ in terms for n, _ in m}
+    if len(names) == 1:
+        degree = max((k for m, _ in terms for _, k in m), default=0)
+        co = {(m[0][1] if m else 0): c for m, c in terms}
+        if degree < 2 or any(c.denominator != 1 for c in co.values()) or 0 not in co:
+            return None
+        lead, tail = abs(int(co[degree])), abs(int(co[0]))
+        if max(lead, tail) > 10 ** 7:
+            return None
+        divisors = lambda n: [d for d in range(1, int(n ** .5) + 1) if n % d == 0] + [n // d for d in range(1, int(n ** .5) + 1) if n % d == 0]
+        for a, b in itertools.product(divisors(tail), divisors(lead)):
+            for r in (Fraction(a, b), Fraction(-a, b)):
+                if sum(c * r ** k for k, c in co.items()) == 0:
+                    return f'it is 0 at {sorted(names)[0]} = {r}'
+    if len(names) == 2 and len(terms) == 3:                          # x^2 + 5xy + 6y^2 factors if x^2 + 5x + 6 does
+        x, y = sorted(names)
+        one = {}
+        for m, c in terms:
+            k = dict(m).get(x, 0)
+            one[((x, k),) if k else ()] = one.get(((x, k),) if k else (), 0) + c
+        total = {sum(k for _, k in m) for m, _ in terms}
+        if len(total) == 1 and len(one) == 3:
+            return leftover_factor(one) and f'it factors like {" + ".join(str(c) + (f"{x}^{m[0][1]}" if m else "") for m, c in one.items())}'
+    return None
+
+
+def continue_pattern(f, first, last):
+    """The listed terms carried on, if they are arithmetic or geometric (at least 3 terms), else None."""
+    t = [f(n) for n in range(first, last + 1)]
+    if len(t) < 3:
+        return None
+    if all(close(b - a, t[1] - t[0]) for a, b in zip(t, t[1:])):
+        return lambda n: t[0] + (n - first) * (t[1] - t[0])
+    if all(t) and all(close(b / a, t[1] / t[0]) for a, b in zip(t, t[1:])):
+        return lambda n: t[0] * (t[1] / t[0]) ** (n - first)
+    return None
+
+
+def is_sum_of_two(p):
+    """x^2 + 4y^4: two terms with the same sign whose powers share nothing bigger than 2. These never factor more."""
+    (m1, c1), (m2, c2) = list(p.items())[:2]
+    powers = [k for m in (m1, m2) for _, k in m]
+    return len(p) == 2 and c1 * c2 > 0 and math.gcd(powers[0], powers[-1]) <= 2
+
+
+def make_sequence(given, world):
+    """(name, function from n to the nth term, first n, how many terms are known or None)"""
+    if given.get('terms'):
+        vals = [M.value(str(t).strip('$'), world) for t in given['terms']]
+        first = given.get('first', 1)
+
+        def listed(n):
+            if not first <= n < first + len(vals):
+                raise Unknown(f'term {n}')
+            return vals[n - first]
+        return given.get('name', 't'), listed, first, len(vals)
+    text = given.get('formula') or given.get('rule')
+    if not text:
+        raise KeyError('terms, rule or formula')
+    xs, ops = chain(parse(text))
+    if ops[:1] != ['='] or xs[0].tag != 'sub':
+        raise MathError(f'write "{text}" like t_{{n}} = ...')
+    name, index, body = xs[0].args[0].args[0], xs[0].args[1], xs[1]
+    n_name = next(iter(letters(index)), 'n')
+    if given.get('formula'):
+        return name, lambda n: M.evaluate(body, world.copy(**{n_name: float(n)})), given.get('first', 1), None
+    shift = int(M.evaluate(index, World({n_name: 0.0})))
+    known = {}
+    for s in as_list(given.get('start')):
+        sx, so = chain(parse(s))
+        if so[:1] != ['='] or sx[0].tag != 'sub':
+            raise MathError(f'write the start like {name}_{{1}} = 5, not "{s}"')
+        known[int(M.evaluate(sx[0].args[1], World()))] = M.evaluate(sx[1], world)
+    if not known:
+        raise MathError('the rule needs a starting term')
+
+    def term(n):
+        if n < min(known):
+            raise Unknown(f'term {n}')
+        for k in range(min(known), n + 1):
+            if k not in known:
+                w = world.copy(**{n_name: float(k - shift)})
+                w.sequences[name] = lambda j: known[j] if j in known else term(j)
+                known[k] = M.evaluate(body, w)
+        return known[n]
+    return name, term, min(known), None
+
+
+def curve(text, degrees):
+    """A graph as (kind, test) where test(x, y or r, θ) is how far the point is from fitting the equation."""
+    xs, ops = chain(parse(text))
+    if ops != ['=']:
+        raise MathError(f'"{text}" is not an equation of a graph')
+    names = letters(xs[0]) | letters(xs[1])
+    return ('polar' if names & {'r', 'θ'} else 'plane'), xs
+
+
+def same_curve(one, two, degrees):
+    """Do two equations draw the same graph? Points on the first are tried in the second."""
+    (kind, a), (kind2, b) = curve(one, degrees), curve(two, degrees)
+    if kind != kind2:
+        return False
+    full = 360.0 if degrees else 2 * math.pi
+
+    def off(xs, w):
+        return M.gap(M.evaluate(xs[0], w), M.evaluate(xs[1], w))
+
+    def points(xs):
+        out = []
+        for k in range(97):
+            t = (k + .37) * full / 97 if kind == 'polar' else -6 + 12 * k / 97
+            var, dep = ('θ', 'r') if kind == 'polar' else ('x', 'y')
+            w = World({var: t}, degrees)
+            if xs[0].tag == 'atom' and xs[0].args[0] == dep and dep not in letters(xs[1]):
+                try:
+                    out.append((M.real(M.evaluate(xs[1], w)), t))
+                except M.UNDEFINED:
+                    pass
+                continue
+
+            def f(v):
+                w.values[dep] = v
+                return M.real(M.evaluate(xs[0], w)) - M.real(M.evaluate(xs[1], w))
+            out += [(r, t) for r in M.find_roots(f, -20, 20, 200)]
+        return out
+
+    def fits(xs, pts):
+        for v, t in pts:
+            options = [(v, t)]
+            if kind == 'polar':
+                options = [(s * v, t + turn * full / 2 + k * full) for k in (-1, 0, 1) for s, turn in ((1, 0), (-1, 1))]
+            best = math.inf
+            for v2, t2 in options:
+                try:
+                    w = World({'θ': t2, 'r': v2} if kind == 'polar' else {'x': t2, 'y': v2}, degrees)
+                    best = min(best, off(xs, w))
+                except M.UNDEFINED:
+                    pass
+            if best > 1e-6 * max(1, abs(v)):
+                return False
+        return bool(pts)
+    if plain(one) == plain(two):
+        return True
+    return fits(b, points(a)) and fits(a, points(b))
+
+
+# ---------------------------------------------------------------- the whole test
+def check_test(test, avoid=()):
+    validate(test)
+    report = Report(test['title'])
+    degrees = test.get('angles', 'degrees') == 'degrees'
+    practiced = {m['id']: [] for m in test.get('misses', [])}
+    asked = {}
+    for n, problem in enumerate(test['problems'], 1):
+        for k, part in enumerate(problem['parts']):
+            name = label(n, k, len(problem['parts']))
+            report.parts.append(PartCheck(name, part, problem, degrees).run())
+            for a in as_list(part.get('aims')):
+                practiced[a].append(name)
+            for s in spans(part['ask']) + spans(problem.get('lead')):
+                try:
+                    asked.setdefault(plain(s), name)
+                except MathError:
+                    pass
+    for m in test.get('misses', []):
+        report.misses.append((m['id'], m['what'], practiced[m['id']]))
+        if not practiced[m['id']]:
+            report.wrong.append(f'nothing in the test practices "{m["what"]}"')
+    old = [(s, 'the graded work') for m in test.get('misses', []) for s in spans(m.get('original'))]
+    old += [(s, 'an older test') for text in list(test.get('avoid', [])) + list(avoid) for s in spans(text)]
+    for s, where in old:
+        try:
+            key = plain(s)
+        except MathError:
+            continue
+        if len(key.split()) >= 6 and key in asked:
+            report.wrong.append(f'{asked[key]} reuses "{s}" from {where}: change the numbers')
+    if any(p.get('note') for p in test['problems']):
+        report.notes.append('the short rules at the top of each key section ("note") are not checked by the script')
+    return report
+
+
+def load(path):
+    try:
+        return json.loads(Path(path).read_text(encoding='utf-8'))
+    except json.JSONDecodeError as err:
+        raise BadTest(f'{path} is not valid JSON: line {err.lineno}, {err.msg}')
+
+
+def math_in(test):
+    """All the problem text of a test, for --avoid."""
+    return [t for p in test.get('problems', []) for t in [p.get('lead') or ''] + [part.get('ask', '') for part in p.get('parts', [])]]
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Checks a practice test and its answer key.')
+    ap.add_argument('test', help='the test.json file')
+    ap.add_argument('--avoid', nargs='*', default=[], metavar='OLD', help='older test.json files whose problems must not repeat')
+    ap.add_argument('--json', metavar='FILE', help='also save the result as JSON')
+    args = ap.parse_args()
+    try:
+        report = check_test(load(args.test), [t for old in args.avoid for t in math_in(load(old))])
+    except (BadTest, OSError) as err:
+        print(f'The test could not be checked: {err}')
+        return 2
+    print(report.text())
+    if args.json:
+        Path(args.json).write_text(json.dumps(report.as_dict(), indent=2, ensure_ascii=False), encoding='utf-8')
+    return 0 if report.ok else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

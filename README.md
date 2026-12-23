@@ -1,0 +1,82 @@
+# Retake
+
+Practice tests aimed at the math you actually get wrong, with an answer key that a script checks.
+
+![A missed quiz problem, a new problem like it, and the checked answer key](examples/picture.png)
+
+Retake is a skill for [Claude Code](https://claude.com/claude-code). Tell it what you keep getting wrong, or give it your graded quizzes. It makes two PDFs: a new practice test, and a key with every step worked out.
+
+## Try it
+
+```
+/plugin marketplace add reverie71/retake
+/plugin install retake@retake
+```
+
+Then type what goes wrong:
+
+```
+/retake:retake I keep messing up negatives when factoring
+```
+
+Or give it your graded work:
+
+```
+/retake:retake quiz3.jpg quiz4.pdf, the final is on Friday
+```
+
+It reads your graded work, lists what you missed, asks if the list is right, and then writes new problems for each one.
+
+You need Python 3.9 or newer. The PDFs also need `reportlab`, and Claude will ask before installing it.
+
+## See an example
+
+| | |
+|---|---|
+| [The graded quiz](examples/graded-quiz.png) | Made up, with four kinds of mistakes |
+| [The practice test](<examples/Quiz 3 Practice.pdf>) | 12 new problems aimed at those mistakes |
+| [The answer key](<examples/Quiz 3 Practice - Answer Key.pdf>) | Every step, why it works, and what to watch out for |
+
+## Why check the key?
+
+An AI can write a wrong answer key that looks right, and then you study the mistake. So Retake doesn't trust its own key. A separate script solves each problem from the question itself, compares the answers, and checks the equations in the steps. If something doesn't match, there are no PDFs until it's fixed.
+
+It catches things like:
+- a missing or extra solution, or one that doesn't work in the original equation
+- a sign that got flipped in the middle of the steps
+- an answer that isn't fully factored, or still has a root in the denominator
+- an angle in the wrong quadrant
+- `<` where it should be `≤`
+
+The tests plant 54 mistakes in answer keys, and the script has to catch all of them.
+
+## What it can't do
+
+- **It can't check everything.** The end of each key lists what the script checked and what it didn't.
+- **Word problems need your eyes.** The script checks the math, but Claude turns the words into math. The key tells you which setups to read yourself.
+- **It covers** algebra, exponents and radicals, logs, trig, polar, sequences, vectors and complex numbers. No calculus, statistics or proofs yet.
+- **Claude can misread handwriting.** That's why it shows you the list of mistakes first.
+- **Your photos go to Claude,** like anything else you give it. The scripts themselves run on your computer and don't send anything.
+
+It's for studying from work you already got back, not for tests you're still taking.
+
+## Use the scripts by themselves
+
+A test is one JSON file, so you can also write or edit one by hand:
+
+```bash
+python3 skills/retake/scripts/check.py examples/test.json
+python3 skills/retake/scripts/build.py examples/test.json
+```
+
+The format is in [test-format.md](skills/retake/references/test-format.md), and the kinds of checks are in [checks.md](skills/retake/references/checks.md).
+
+To run the tests:
+
+```bash
+python3 -m unittest discover tests
+```
+
+## License
+
+MIT. The DejaVu fonts have [their own license](skills/retake/scripts/fonts/LICENSE.txt).

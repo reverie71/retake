@@ -1,0 +1,197 @@
+{
+  "title": "Quiz 3 Practice",
+  "misses": [
+    {"id": "negative", "what": "Taking out a negative without flipping every sign", "source": "Quiz 3, problem 1",
+     "original": "$-3x^{2} + 12x + 15$"},
+    {"id": "extraneous", "what": "Keeping an answer that doesn't work in the original equation", "source": "Quiz 3, problem 2",
+     "original": "$√(2x + 3) = x$"},
+    {"id": "conjugate", "what": "Multiplying a conjugate wrong", "source": "Quiz 3, problem 4", "original": "$4/(3 - √5)$"},
+    {"id": "quadrant", "what": "Trusting the calculator's angle without checking the quadrant", "source": "Quiz 3, problem 5",
+     "original": "$⟨-5, 5√3⟩$"}
+  ],
+  "problems": [
+    {
+      "title": "Factoring out a negative",
+      "lead": "Factor completely.",
+      "note": "When the first term is negative, take out a negative. Every sign inside the parentheses flips.",
+      "columns": 3,
+      "parts": [
+        {
+          "ask": "$-2x^{2} - 6x + 56$", "room": 90, "aims": "negative",
+          "answer": "$-2(x + 7)(x - 4)$",
+          "steps": [
+            {"work": "-2x^{2} - 6x + 56 = -2(x^{2} + 3x - 28)", "why": "Every term divides by $-2$. The signs flip: $-6x$ becomes $+3x$, and $+56$ becomes $-28$."},
+            {"work": "~$7(-4) = -28$ and $7 + (-4) = 3$", "why": "Two numbers with product $-28$ and sum 3."},
+            {"work": "-2(x^{2} + 3x - 28) = -2(x + 7)(x - 4)", "why": "The $-2$ stays in front."}
+          ],
+          "watch": "$-2(x^{2} - 3x - 28)$ forgets to flip the $-6x$. Multiply it back out to catch this.",
+          "check": {"type": "equal", "expression": "-2x^{2} - 6x + 56", "form": "factored"}
+        },
+        {
+          "ask": "$-5x^{3} + 20x$", "room": 90, "aims": "negative",
+          "answer": "$-5x(x - 2)(x + 2)$",
+          "steps": [
+            {"work": "-5x^{3} + 20x = -5x(x^{2} - 4)", "why": "Take out $-5x$. $20x ÷ (-5x) = -4$."},
+            {"work": "x^{2} - 4 = (x - 2)(x + 2)", "why": "A difference of squares, so keep going."},
+            {"work": "-5x^{3} + 20x = -5x(x - 2)(x + 2)", "why": "Put it back together."}
+          ],
+          "watch": "Stopping at $-5x(x^{2} - 4)$ is not factored completely.",
+          "check": {"type": "equal", "expression": "-5x^{3} + 20x", "form": "factored"}
+        },
+        {
+          "ask": "$-x^{2} + 9x - 18$", "room": 90, "aims": "negative",
+          "answer": "$-(x - 3)(x - 6)$",
+          "steps": [
+            {"work": "-x^{2} + 9x - 18 = -(x^{2} - 9x + 18)", "why": "Take out $-1$ and flip all three signs."},
+            {"work": "~$(-3)(-6) = 18$ and $-3 + (-6) = -9$", "why": "Two numbers with product 18 and sum $-9$."},
+            {"work": "-(x^{2} - 9x + 18) = -(x - 3)(x - 6)", "why": "The minus stays in front."}
+          ],
+          "watch": "A minus with no number after it is still $-1$. It can't just disappear.",
+          "check": {"type": "equal", "expression": "-x^{2} + 9x - 18", "form": "factored"}
+        }
+      ]
+    },
+    {
+      "title": "Answers that don't work",
+      "lead": "Solve. Check every answer.",
+      "note": "Squaring both sides, or combining logs, can add an answer that doesn't work. Only the original equation can tell you.",
+      "columns": 2,
+      "parts": [
+        {
+          "ask": "$√(3x + 10) = x$", "room": 120, "aims": "extraneous",
+          "answer": "$x = 5$ ($x = -2$ is extraneous)",
+          "steps": [
+            {"work": "3x + 10 = x^{2}", "why": "Square both sides."},
+            {"work": "x^{2} - 3x - 10 = 0", "why": "Get 0 on one side."},
+            {"work": "(x - 5)(x + 2) = 0", "why": "$(-5)(2) = -10$ and $-5 + 2 = -3$."},
+            {"work": "~$x = 5$ or $x = -2$", "why": "One of the factors is 0."},
+            {"work": "~$√(3(5) + 10) = √25 = 5$", "why": "Check 5: it works."},
+            {"work": "~$√(3(-2) + 10) = √4 = 2$", "why": "Check $-2$: the root gives 2, not $-2$, so it is extraneous."}
+          ],
+          "watch": "A square root is never negative, so $x = -2$ can't work.",
+          "check": {"type": "solve", "equation": "√(3x + 10) = x", "rejected": "-2"}
+        },
+        {
+          "ask": "$√(x + 7) = x - 5$", "room": 120, "aims": "extraneous",
+          "answer": "$x = 9$ ($x = 2$ is extraneous)",
+          "steps": [
+            {"work": "x + 7 = (x - 5)^{2}", "why": "Square both sides. Square the whole right side."},
+            {"work": "x + 7 = x^{2} - 10x + 25", "why": "$(x - 5)^{2}$ has a middle term, $-10x$."},
+            {"work": "x^{2} - 11x + 18 = 0", "why": "Get 0 on one side."},
+            {"work": "(x - 9)(x - 2) = 0", "why": "$(-9)(-2) = 18$ and $-9 + (-2) = -11$."},
+            {"work": "~$x = 9$ or $x = 2$", "why": "One of the factors is 0."},
+            {"work": "~$√(9 + 7) = 4$ and $9 - 5 = 4$", "why": "Check 9: both sides match."},
+            {"work": "~$√(2 + 7) = 3$ but $2 - 5 = -3$", "why": "Check 2: the sides don't match, so it is extraneous."}
+          ],
+          "watch": "This time the extraneous answer is positive. The sign of x doesn't tell you, only the check does.",
+          "check": {"type": "solve", "equation": "√(x + 7) = x - 5", "rejected": "2"}
+        },
+        {
+          "ask": "$x + √x = 12$", "room": 130, "aims": "extraneous",
+          "answer": "$x = 9$ ($x = 16$ is extraneous)",
+          "steps": [
+            {"work": "√x = 12 - x", "why": "Get the root alone first."},
+            {"work": "x = 144 - 24x + x^{2}", "why": "Square both sides."},
+            {"work": "x^{2} - 25x + 144 = 0", "why": "Get 0 on one side."},
+            {"work": "(x - 9)(x - 16) = 0", "why": "$(-9)(-16) = 144$ and $-9 + (-16) = -25$."},
+            {"work": "~$x = 9$ or $x = 16$", "why": "One of the factors is 0."},
+            {"work": "~$9 + √9 = 12$", "why": "Check 9: it works."},
+            {"work": "~$16 + √16 = 20$", "why": "Check 16: that is not 12, so it is extraneous."}
+          ],
+          "watch": "Squaring before the root is alone leaves a root in the middle term.",
+          "check": {"type": "solve", "equation": "x + √x = 12", "rejected": "16"}
+        },
+        {
+          "ask": "$log_{3} x + log_{3}(x - 8) = 2$", "room": 130, "aims": "extraneous",
+          "answer": "$x = 9$ ($x = -1$ is extraneous)",
+          "steps": [
+            {"work": "log_{3}(x(x - 8)) = 2", "why": "Adding logs with the same base multiplies their inputs."},
+            {"work": "x(x - 8) = 3^{2}", "why": "Rewrite as an exponent: base 3, power 2."},
+            {"work": "x^{2} - 8x - 9 = 0", "why": "Multiply out and get 0 on one side."},
+            {"work": "(x - 9)(x + 1) = 0", "why": "$(-9)(1) = -9$ and $-9 + 1 = -8$."},
+            {"work": "~$x = 9$ or $x = -1$", "why": "One of the factors is 0."},
+            {"work": "~$log_{3} 9 + log_{3} 1 = 2 + 0 = 2$", "why": "Check 9: it works."},
+            {"note": "Check $-1$: the log of a negative number is undefined, so it is extraneous."}
+          ],
+          "watch": "In the combined log, $x = -1$ looks fine: $-1(-9) = 9$. Check in the original.",
+          "check": {"type": "solve", "equation": "log_{3} x + log_{3}(x - 8) = 2", "rejected": "-1"}
+        }
+      ]
+    },
+    {
+      "title": "Conjugates",
+      "lead": "No calculator. Write with no root in the denominator.",
+      "note": "The conjugate of $a - √b$ is $a + √b$. Their product is $a^{2} - b$, so the root is gone.",
+      "columns": 2,
+      "parts": [
+        {
+          "ask": "$6/(4 - √10)$", "room": 110, "aims": "conjugate",
+          "answer": "$4 + √10$",
+          "steps": [
+            {"work": "(4 - √10)(4 + √10) = 16 - 10 = 6", "why": "Square the 4, then subtract the 10. The middle terms cancel."},
+            {"work": "6/(4 - √10) · (4 + √10)/(4 + √10) = 6(4 + √10)/6", "why": "Multiply the top and bottom by the conjugate."},
+            {"work": "6(4 + √10)/6 = 4 + √10", "why": "The 6s cancel."}
+          ],
+          "watch": "It's $16 - 10$, not $16 + 10$. The last product is $(-√10)(√10) = -10$.",
+          "check": {"type": "equal", "expression": "6/(4 - √10)", "form": ["no_radical_in_denominator", "simple_radicals"]}
+        },
+        {
+          "ask": "$(√3 + 1)/(√3 - 1)$", "room": 110, "aims": "conjugate",
+          "answer": "$2 + √3$",
+          "steps": [
+            {"work": "(√3 - 1)(√3 + 1) = 3 - 1 = 2", "why": "The bottom times its conjugate."},
+            {"work": ["(√3 + 1)(√3 + 1) = 3 + 2√3 + 1", "= 4 + 2√3"], "why": "The top times the same thing. This one keeps its middle term."},
+            {"work": "(4 + 2√3)/2 = 2 + √3", "why": "Divide both terms by 2."}
+          ],
+          "watch": "$(√3 + 1)^{2}$ is not $3 + 1$. The middle terms add up to $2√3$.",
+          "check": {"type": "equal", "expression": "(√3 + 1)/(√3 - 1)", "form": ["no_radical_in_denominator", "simple_radicals"]}
+        }
+      ]
+    },
+    {
+      "title": "Direction of a vector",
+      "lead": "Directions go counterclockwise from the positive x-axis, from 0° to 360°. Round to the nearest tenth of a degree if it isn't exact.",
+      "note": "The calculator's $tan^{-1}$ only gives angles in Quadrants I and IV. Find the reference angle, then use the signs to place it.",
+      "parts": [
+        {
+          "ask": "Find the direction of $u = ⟨-4, 4⟩$.", "room": 40, "aims": "quadrant",
+          "figure": {"type": "plane", "x": [-6, 6], "y": [-2, 5], "cell": 15, "arrows": [{"label": "u", "vec": [-4, 4]}]},
+          "answer": "$135°$",
+          "steps": [
+            {"work": "tan^{-1}(4/4) = 45°", "why": "The reference angle, from the sizes of the parts."},
+            {"work": "180° - 45° = 135°", "why": "Left and up is Quadrant II, so subtract from 180°."}
+          ],
+          "watch": "$tan^{-1}(4/(-4)) = -45°$ points right and down, the opposite way.",
+          "check": {"type": "find", "given": "u = ⟨-4, 4⟩", "find": "direction of u"}
+        },
+        {
+          "ask": "No calculator. Find the magnitude and direction of $v = ⟨-3√3, -3⟩$.", "room": 80, "aims": "quadrant",
+          "answer": "Magnitude $6$, direction $210°$",
+          "steps": [
+            {"work": "|v| = √((-3√3)^{2} + (-3)^{2}) = √(27 + 9) = 6", "why": "$(-3√3)^{2} = 9 · 3 = 27$."},
+            {"work": "tan^{-1}(3/(3√3)) = tan^{-1}(1/√3) = 30°", "why": "The reference angle."},
+            {"work": "180° + 30° = 210°", "why": "Left and down is Quadrant III, so add to 180°."}
+          ],
+          "watch": "The two minus signs cancel in the fraction, so the calculator says 30°, in Quadrant I.",
+          "check": {"type": "find", "given": "v = ⟨-3√3, -3⟩", "find": ["|v|", "direction of v"]}
+        },
+        {
+          "ask": "Let $a = ⟨2, -5⟩$ and $b = ⟨6, -2⟩$. Find the magnitude and direction of $a - b$.", "room": 80, "aims": "quadrant",
+          "answer": "Magnitude $5$, direction $216.9°$",
+          "steps": [
+            {"work": "a - b = ⟨2 - 6, -5 - (-2)⟩ = ⟨-4, -3⟩", "why": "Subtract the parts. Subtracting $-2$ adds 2."},
+            {"work": "|⟨-4, -3⟩| = √(16 + 9) = 5", "why": "The magnitude."},
+            {"work": "tan^{-1}(3/4) ≈ 36.87°", "why": "The reference angle. Keep an extra digit for now."},
+            {"work": "180° + 36.87° ≈ 216.9°", "why": "Left and down is Quadrant III. Round at the end."},
+            {"figure": {"type": "plane", "x": [-6, 4], "y": [-4, 2], "cell": 15, "arrows": [{"label": "a - b", "vec": [-4, -3]}]}}
+          ],
+          "watch": "Round only once, at the end: 216.87° rounds up to 216.9°.",
+          "check": [
+            {"type": "find", "given": ["a = ⟨2, -5⟩", "b = ⟨6, -2⟩"], "find": "|a - b|", "answer": 1},
+            {"type": "find", "given": ["a = ⟨2, -5⟩", "b = ⟨6, -2⟩"], "find": "direction of a - b", "round": 1, "answer": 2}
+          ]
+        }
+      ]
+    }
+  ]
+}

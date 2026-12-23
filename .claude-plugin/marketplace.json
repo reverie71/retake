@@ -1,0 +1,16 @@
+{
+  "name": "retake",
+  "owner": {
+    "name": "reverie71"
+  },
+  "metadata": {
+    "description": "Practice tests aimed at the math you actually get wrong, with an answer key that a script checks."
+  },
+  "plugins": [
+    {
+      "name": "retake",
+      "source": "./",
+      "description": "Practice tests aimed at the math you actually get wrong, with an answer key that a script checks."
+    }
+  ]
+}

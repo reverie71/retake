@@ -1,0 +1,16 @@
+{
+  "name": "retake",
+  "version": "0.1.0",
+  "description": "Practice tests aimed at the math you actually get wrong, with an answer key that a script checks.",
+  "author": {
+    "name": "reverie71"
+  },
+  "license": "MIT",
+  "keywords": [
+    "math",
+    "practice test",
+    "study",
+    "answer key",
+    "students"
+  ]
+}
