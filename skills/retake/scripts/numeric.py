@@ -11,31 +11,35 @@ class Unsettled(ValueError):
 
 
 BAD = (ValueError, ZeroDivisionError, OverflowError)
-STENCIL = ((1, 4 / 5), (2, -1 / 5), (3, 4 / 105), (4, -1 / 280))
+STENCIL = ((1, 4 / 5), (2, -1 / 5), (3, 4 / 105), (4, -1 / 280))       # first derivative
+STENCIL_2 = ((1, 8 / 5), (2, -1 / 5), (3, 8 / 315), (4, -1 / 560))     # second derivative
 
 
 # ---------------------------------------------------------------- derivatives
 def derivative(f, x, order=1, corner=True):
-    if order > 1:
-        return derivative(lambda t: derivative(f, t, order - 1, False), x, 1, False)
+    if order > 2:
+        return derivative(lambda t: derivative(f, t, order - 2, False), x, 2, False)
     best, off, before = None, math.inf, None
-    h = .02 * max(1.0, abs(x))
+    h = (.02 if order == 1 else .06) * max(1.0, abs(x))
     for _ in range(9):
         try:
-            d = sum(c * (f(x + k * h) - f(x - k * h)) for k, c in STENCIL) / h
+            if order == 1:
+                d = sum(c * (f(x + k * h) - f(x - k * h)) for k, c in STENCIL) / h
+            else:
+                d = (sum(c * (f(x + k * h) + f(x - k * h)) for k, c in STENCIL_2) - 205 / 72 * f(x)) / h ** 2
         except BAD:
             d = None
         if d is not None and before is not None:
             change = abs(d - before)
             if change < off:
                 best, off = d, change
-            if change <= 1e-11 * max(1.0, abs(d)):
+            if change <= (1e-11 if order == 1 else 1e-9) * max(1.0, abs(d)):
                 break
         before = d
         h /= 3
-    if best is None or off > 1e-5 * max(1.0, abs(best)):
+    if best is None or off > (1e-5 if order == 1 else 1e-4) * max(1.0, abs(best)):
         raise Unsettled(f'there is no derivative at {x:.6g}')
-    if corner:                                                      # |x| at 0: the slopes on the two sides differ
+    if corner and order == 1:                                       # |x| at 0: the slopes on the two sides differ
         bend = lambda k: abs(f(x + k) + f(x - k) - 2 * f(x)) / k
         wide, thin = bend(1e-3), bend(1e-5)
         if thin > .3 * wide and thin > 1e-3 * max(1.0, abs(best)):
@@ -260,15 +264,17 @@ def describe(data, what):
     if what == 'mode':
         most = max(xs.count(x) for x in xs)
         return [x for x in sorted(set(xs)) if xs.count(x) == most] if most > 1 else []
-    if what in ('Q1', 'Q3', 'IQR') and n < 4 or what.startswith('sample') and n < 2:
+    if what in ('Q1', 'Q3', 'IQR', 'outliers') and n < 4 or what.startswith('sample') and n < 2:
         raise ValueError(f'there are too few numbers for the {what}')
     q1, q3 = (middle(xs[:n // 2]), middle(xs[(n + 1) // 2:])) if n > 1 else (mean, mean)
+    if what == 'outliers':
+        return [x for x in sorted(set(xs)) if not q1 - 1.5 * (q3 - q1) <= x <= q3 + 1.5 * (q3 - q1)]
     table = {'mean': mean, 'median': middle(xs), 'range': xs[-1] - xs[0], 'sum': math.fsum(xs), 'count': float(n), 'min': xs[0], 'max': xs[-1],
              'Q1': q1, 'Q3': q3, 'IQR': q3 - q1, 'population variance': squares / n, 'population standard deviation': math.sqrt(squares / n)}
     if n > 1:
         table.update({'sample variance': squares / (n - 1), 'sample standard deviation': math.sqrt(squares / (n - 1))})
     if what not in table:
-        raise ValueError(f'"{what}" is not one of: mode, {", ".join(sorted(table))}')
+        raise ValueError(f'"{what}" is not one of: mode, outliers, {", ".join(sorted(table))}')
     return [table[what]]
 
 

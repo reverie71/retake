@@ -19,7 +19,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mathread as M
+from calculus import Calculus, as_list, function_name, uses_calculus
 from mathread import MathError, Unknown, Vec, World, chain, close, letters, nice, parse, show, statements
+from stats import Stats
 
 FROM_PROBLEM, FROM_SETUP, WORKS, NOT_CHECKED = 'solved', 'setup', 'works', 'none'
 LEVELS = {
@@ -28,7 +30,23 @@ LEVELS = {
     WORKS: 'the answer works, but others were not ruled out',
     NOT_CHECKED: 'not checked by the script',
 }
-CHECKS = {'solve', 'inequality', 'equal', 'value', 'find', 'fits', 'point', 'sequence', 'match', 'none'}
+CHECKS = {                                                          # every kind of check, and what can be written in it
+    'solve': 'equation for given rejected interval include_end no_solution round',
+    'inequality': 'inequality for given',
+    'equal': 'expression given assume form',
+    'value': 'expression compute given round form does_not_exist',
+    'find': 'given find round',
+    'fits': 'equations given for',
+    'point': 'given choices forms round',
+    'sequence': 'given letters find which where round',
+    'match': 'equations',
+    'derivative': 'of for given order at tangent normal round form',
+    'integral': 'integral given round form does_not_exist',
+    'rates': 'equations given constant find round',
+    'stats': 'data x y find round',
+    'probability': 'mean sd n p find where for round',
+    'none': 'why',
+}
 FORMS = {'factored', 'expanded', 'no_variable_in_denominator', 'no_radical_in_denominator', 'no_negative_exponents',
          'simple_radicals', 'single_log', 'lowest_terms'}
 KEYS = {
@@ -52,10 +70,6 @@ def spans(text):
 
 def plain(text):
     return ' '.join(M.tokenize(text))
-
-
-def as_list(x):
-    return [] if x is None else list(x) if isinstance(x, (list, tuple)) else [x]
 
 
 def work_lines(step):
@@ -175,6 +189,10 @@ def validate(test):
             for c in as_list(part['check']):
                 if not isinstance(c, dict) or c.get('type') not in CHECKS:
                     raise BadTest(f'{name}: the check type should be one of {", ".join(sorted(CHECKS))}')
+                allowed = CHECKS[c['type']].split() + ['type', 'answer']
+                extra = sorted(set(c) - set(allowed))
+                if extra:
+                    raise BadTest(f'{name}: "{extra[0]}" is not something a {c["type"]} check can have (allowed: {", ".join(allowed)})')
                 bad = set(as_list(c.get('form'))) - FORMS
                 if bad:
                     raise BadTest(f'{name}: "{sorted(bad)[0]}" is not a form (allowed: {", ".join(sorted(FORMS))})')
@@ -187,7 +205,7 @@ def validate(test):
 
 
 # ---------------------------------------------------------------- one part
-class PartCheck:
+class PartCheck(Calculus, Stats):
     def __init__(self, name, part, problem, degrees):
         self.name, self.part, self.problem, self.degrees = name, part, problem, degrees
         self.out = Part(name)
@@ -200,6 +218,11 @@ class PartCheck:
         self.guessed = {}                                           # letters given a value by a line in the key
         self.later = []                                             # lines to try again once more letters have values
         self.region = None                                          # for an inequality: where it is true
+        self.bodies = {}                                            # the functions that were given: {'f': ('x', tree)}
+        checks = [v for c in as_list(part['check']) for v in c.values()]
+        self.calc = uses_calculus(self.given_text + self.answers + [t for s in part['steps'] for t, _ in work_lines(s)] +
+                                  [t for v in checks for t in as_list(v) if isinstance(t, str)])
+        self.set_up_calculus()
 
     def world(self, **values):
         return World(values, degrees=self.degrees)
@@ -271,6 +294,14 @@ class PartCheck:
             self.say(f'"{missing[0]}" is not printed in the problem')
         return FROM_SETUP if missing else FROM_PROBLEM
 
+    @staticmethod
+    def from_problem():
+        return FROM_PROBLEM
+
+    @staticmethod
+    def from_setup():
+        return FROM_SETUP
+
     def chosen(self, c, count=None):
         """The answers this check is about, as text: all of them, or the ones numbered in "answer"."""
         if not self.answers:
@@ -298,12 +329,12 @@ class PartCheck:
                 rounded = digits is not None and '.' in show(x) or (k and ops[k - 1] == '≈')
                 if rounded:
                     good = all(M.gap(v, true) <= M.rounding_room(x, w) for v in vals)
-                    if good and digits is not None:
+                    if good and digits is not None and not any(y.tag == 'percent' for y in M.walk(x)):
                         shown = [len(t.split('.')[1]) if '.' in t else 0 for t in M.atoms(x) if M.NUMBER.fullmatch(t)]
                         if shown and max(shown) != digits:
                             self.out.fail(f'{what}{show(x)} should have {digits} decimal place{"s" * (digits != 1)}')
                 else:
-                    good = all(close(v, true) for v in vals)
+                    good = all(close(v, true, w.tolerance) for v in vals)
                 ok = ok or good
                 if not good:
                     hint = ''
@@ -323,17 +354,19 @@ class PartCheck:
                 raise MathError(f'"{text}" should be like "u = ⟨3, 4⟩" or "f(x) = 2x + 1"')
             name, body = xs
             if name.tag == 'join' and name.args[0].tag == 'atom' and name.args[1].tag == 'group':
-                var = name.args[1].args[1]
-                if var.tag != 'atom':
+                if not function_name(name):
                     raise MathError(f'can\'t read the function in "{text}"')
-
-                def fn(v, body=body, var=var.args[0]):
-                    inner = w.copy(**{var: v})
-                    return M.evaluate(body, inner)
-                w.functions[name.args[0].args[0]] = fn
+                self.define_function(w, *function_name(name), body)
             else:
                 w.values[show(name)] = M.evaluate(body, w)
+        if self.calc:
+            w.tolerance = 1e-6
         return w
+
+    def define_function(self, w, name, var, body, note=True):
+        w.functions[name] = lambda v: M.evaluate(body, w.copy(**{var: v}))
+        if note:
+            self.bodies[name] = (var, body)
 
     # ---- the checks
     def check_none(self, c):
@@ -392,7 +425,7 @@ class PartCheck:
         for r in rejected:
             if solves(r) and (not interval or lo <= r <= hi):
                 self.out.fail(f'{var} = {nice(r)} is rejected in the key, but it does solve the equation')
-        roots = M.find_roots(f, lo, hi)
+        roots = M.find_roots(f, lo, hi, 1200 if self.calc else 4000)
         if interval and not c.get('include_end'):
             roots = [r for r in roots if not close(r, hi)]
         for v in listed:
@@ -414,6 +447,9 @@ class PartCheck:
             self.out.fail(f'no solution is written in the answer: write it as ${var} = ...$')
         self.say(f'{"no solutions" if not roots else str(len(roots)) + " solution" + "s" * (len(roots) != 1)} '
                             f'from {nice(lo)} to {nice(hi)}')
+        if self.calc:
+            self.use_varying(self.varying(world, var, []))
+            return self.source(text)
         true = [v for v in listed if solves(v)]
         true += [r for r in roots if not any(close(r, v, 1e-6) for v in true)]
         tries = []
@@ -483,7 +519,7 @@ class PartCheck:
                 return M.real(M.evaluate(p, inside)) - M.real(M.evaluate(q, inside))
             return f
         for p, q in zip(xs, xs[1:]):
-            edges += M.find_roots(between(p, q), -size, size)
+            edges += M.find_roots(between(p, q), -size, size, 1200 if self.calc else 4000)
         edges = sorted(set(edges))
         tries = edges + [v + d for v in edges for d in (-.001, .001)] + [(a + b) / 2 for a, b in zip(edges, edges[1:])]
         tries += [-size + 2 * size * (k + .37) / 400 for k in range(400)]
@@ -495,6 +531,8 @@ class PartCheck:
             v = self.region['tries'][at]
             self.out.fail(f'{var} = {nice(v)} {"makes" if at in want else "does not make"} {text} true, but the answer '
                           f'{"leaves it out" if at in want else "includes it"}')
+        if self.calc:
+            self.tries = self.varying(world, var, [])
         self.say(f'same numbers from {nice(-size)} to {nice(size)}')
         self.use([world])
         return self.source(text)
@@ -646,14 +684,17 @@ class PartCheck:
             raise KeyError('expression')
         world = self.define(c.get('given'))
         world.complex = 'i' in M.atoms(parse(text)) and 'i' not in world.values
-        true = M.evaluate(parse(text), world)
+        true = self.value_or_none(parse(text), world, c)
         world.complex = False
-        for s in self.chosen(c, 1):
+        for s in self.chosen(c, 1) if true is not None else []:
             self.compare_answer(s, true, c.get('round'), world)
         for f in as_list(c.get('form')):
             for s in self.chosen(c, 1):
                 self.check_form(f, chain(parse(s))[0][-1])
-        self.use([world])
+        if self.calc:
+            self.steps_for(world, parse(text))
+        else:
+            self.use([world])
         if c.get('compute'):
             seen = {a for s in self.given_text for a in M.atoms(parse(s))}
             words = (self.part['ask'] + ' ' + (self.problem.get('lead') or '')).replace('\\$', '')
@@ -676,6 +717,10 @@ class PartCheck:
                 raise MathError(f'it looks for {len(finds)} answers, but the key has {len(texts)}: use "answer" to pick')
             per = [texts]
         for what, answers in zip(finds, per):
+            listed = self.phrase(what, world)
+            if listed is not None:
+                self.compare_list(answers, listed, c.get('round'), world, what)
+                continue
             if what.startswith('direction of '):
                 v = M.value(what[13:], world)
                 x, y = v.v if isinstance(v, Vec) else (v.real, v.imag)
@@ -687,13 +732,18 @@ class PartCheck:
                 world.complex = False
             for s in answers:
                 self.compare_answer(s, true, c.get('round'), world, f'{what}: ')
-        self.use([world])
+        if self.calc:
+            self.use_varying(self.varying(world, self.body_letter(), []))
+        else:
+            self.use([world])
         self.say('found ' + ', '.join(finds))
         return self.source(*given)
 
     def check_fits(self, c):
         """Put the answer's values into every equation or condition of the problem."""
         given, conditions = as_list(c.get('given')), as_list(c['equations'])
+        if uses_calculus(conditions):
+            return self.fits_calculus(c, given, conditions)
         world = self.define(given)
         for s in self.chosen(c):
             for xs, ops in statements(parse(s)):
@@ -927,9 +977,9 @@ class PartCheck:
                 n += 1
             where = f'step {n}' if st.get('work') else 'note'
             covered, about_x, self.in_step = set(), False, []
-            lines = work_lines(st)
-            for k, (math_text, is_work) in enumerate(lines):
-                goes_on = k + 1 < len(lines) and lines[k + 1][0].strip()[:1] in ('=', '≈')
+            lines = [(row, *x) for row, one in enumerate(as_list(st.get('work'))) for x in work_lines({'work': [one]})]
+            for k, (self.row, math_text, is_work) in enumerate(lines):
+                goes_on = k + 1 < len(lines) and lines[k + 1][1].strip()[:1] in ('=', '≈')
                 got = self.line(math_text, where, work=is_work, goes_on=goes_on)
                 if got is not None:
                     about_x = True
@@ -943,6 +993,7 @@ class PartCheck:
                     self.line(s, where + ' words', quiet=not re.search('[=<>≤≥≈]', s))
         for args in self.later:                                     # now that every letter in the key has its value
             self.statement(*args, again=True)
+        self.leftovers()
         for s in self.answers:
             self.line(s, 'answer', quiet=True)
         for s in spans(self.part.get('watch')):
@@ -996,7 +1047,8 @@ class PartCheck:
         if work:
             self.last = parts[-1][0][-1]
         about = None
-        for xs, ops in parts:
+        for k, (xs, ops) in enumerate(parts):
+            self.joined = joined and k == 0
             got = self.statement(xs, ops, text, where, skip, work, soft)
             if got is not None:
                 about = (about or set()) | got
@@ -1015,6 +1067,8 @@ class PartCheck:
                 skip('no equals sign')
             return None
         if self.region and any(self.region['var'] in letters(x) for x in xs):
+            if self.tries and not soft:
+                self.identities(xs, ops, text, where)
             try:
                 got = self.region_line(xs, ops, text, where, skip, work)
             except Unknown as err:
@@ -1022,6 +1076,9 @@ class PartCheck:
                 return None
             if got is not None:
                 self.in_step.append((text, got))
+            return None
+        if self.free and not self.region:
+            self.calculus_line(xs, ops, text, where, skip, wait, work, soft)
             return None
         limits = any(op in '<>≤≥≠' for op in ops)
         if limits and (where == 'ask' or any(self.guessed.get(n, 0) > 1 for x in xs for n in letters(x))):

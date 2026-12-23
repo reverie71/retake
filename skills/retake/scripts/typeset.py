@@ -298,6 +298,10 @@ def build(e, size, small=False):
         return fraction(build(unwrap(top), inner, small), build(unwrap(bottom), inner, small), size)
     if t == 'fact':
         return beside(build(a[0], size, small), glyphs('!', 'Body', size))
+    if t == 'percent':
+        return beside(build(a[0], size, small), glyphs('%', 'Body', size))
+    if t == 'prime':
+        return beside(build(a[0], size, small), raised('′' * a[1], size))
     if t == 'dn':
         d = lambda: glyphs('d', 'Body-Italic', size)
         top = beside(d(), raised(str(a[0]), size), glyphs(a[1], 'Body-Italic', size))

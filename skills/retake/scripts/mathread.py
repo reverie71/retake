@@ -9,13 +9,14 @@ How to write math:
     ⟨3, 4⟩ is a vector, ⟨5, 30°⟩ a vector given by length and direction
     (3, 4) is a point, (5, 30°) a point in polar coordinates, 3 + 4i a complex number
     f'(x)  y''  dy/dx  d/dx(x^{2})  ∫ 2x dx  ∫_{0}^{3} x^{2} dx  [x^{3}/3]_{0}^{3}  lim_{x→2} (x^{2} - 4)/(x - 2)
-    5!  C(5, 2)  P(X < 85)  P(A ∩ B)  x̄  p̂
+    5!  C(5, 2)  P(X < 85)  P(A ∩ B)  x̄  p̂  95%
 Nothing here runs code from the text: the text is parsed into a small tree, and only arithmetic is done on it.
 """
 import cmath
 import itertools
 import math
 import re
+import unicodedata
 from fractions import Fraction
 
 import numeric
@@ -26,11 +27,11 @@ TRIG = {'sin', 'cos', 'tan', 'sec', 'csc', 'cot'}
 RELATIONS = ('=', '<', '>', '≤', '≥', '≠', '≈', '→')
 SPELLED = {'pi': 'π', 'theta': 'θ', 'alpha': 'α', 'beta': 'β', 'sqrt': '√', 'cbrt': '∛', 'infinity': '∞'}
 SAME_AS = {'<=': '≤', '>=': '≥', '!=': '≠', '*': '·', '×': '·', '⋅': '·', '−': '-', '〈': '⟨', '〉': '⟩', '->': '→'}
-DIFFERENTIAL = re.compile(r'd(?:[r-zθ])')                           # dx, dy, du, dt, ...
+DIFFERENTIAL = re.compile(r'd[hlr-zAPQSVθ]')                         # dx, dy, du, dt, dV, ...
 PROSE = {'or', 'and', 'if', 'the', 'for', 'not'}
 SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 NUMBER = re.compile(r'\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+')
-SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒→()[]{}⟨⟩|,^°√∛…?∞πθαβφμσλχρ△∠∫!') | set(SUPERSCRIPTS)
+SYMBOLS = set('+-·÷/=<>≤≥≠≈±∓⇒→()[]{}⟨⟩|,^°√∛…?∞πθαβφμσλχρ△∠∫!%\'') | set(SUPERSCRIPTS)
 EVENT = r"P\((?:[A-Z]'*)(?:\s*[∩∪|]\s*[A-Z]'*)*\)"                   # P(A ∩ B): one name
 TOKEN = re.compile(EVENT + r"|[A-Za-z][\u0304\u0302]|[A-Za-z]'+|" + r'_\{|<=|>=|!=|->|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?|\.\d+|[A-Za-z]+|\S')
 
@@ -49,6 +50,7 @@ def tokenize(text):
         raise MathError('this math is too long for one line')
     if re.search(r'[(⟨]\s*-?\d{1,3},\d{3}\s*[)⟩]', text):
         raise MathError(f'"{text}" could be a pair or a thousands comma: put a space after the comma in a pair')
+    text = ''.join(unicodedata.normalize('NFD', ch) if unicodedata.normalize('NFD', ch)[1:] in ('\u0304', '\u0302') else ch for ch in text)
     text = re.sub(r'_([A-Za-z0-9])', r'_{\1}', text.replace('′', "'").replace('’', "'"))
     text = re.sub(r"([A-Za-z])(?=[A-Za-z](?:'|[\u0304\u0302]))", r'\1 ', text)
     text = re.sub(r'(?<![A-Za-z])lim(?![A-Za-z])', ' lim ', text).replace('dθ', ' dθ ')
@@ -178,7 +180,7 @@ class Parser:
         if self.integrals and tok is not None and DIFFERENTIAL.fullmatch(tok):
             return False                                            # the dx that ends an integral
         return tok is not None and tok not in RELATIONS and tok not in SUPERSCRIPTS and tok not in (
-            '·', '÷', '/', '⇒', '+', '-', '±', '∓', ')', ']', '}', '⟩', ',', '^', '_{', '°', '!')
+            '·', '÷', '/', '⇒', '+', '-', '±', '∓', ')', ']', '}', '⟩', ',', '^', '_{', '°', '!', '%', "'")
 
     def unary(self):
         if self.peek() in ('+', '-', '±', '∓'):
@@ -198,6 +200,15 @@ class Parser:
             elif tok == '!':
                 self.take()
                 out = Expr('fact', out)
+            elif tok == '%':
+                self.take()
+                out = Expr('percent', out)
+            elif tok == "'" and out.tag == 'group':                 # (fg)'
+                count = 0
+                while self.peek() == "'":
+                    self.take()
+                    count += 1
+                out = Expr('prime', out, count)
             elif tok == '^':
                 self.take()
                 out = Expr('pow', out, self.primary() if self.peek() == '{' else self.unary())
@@ -359,6 +370,10 @@ def show(e):
         return f'{show(a[1])} {a[0]} {show(a[2])}'
     if t == 'fact':
         return show(a[0]) + '!'
+    if t == 'percent':
+        return show(a[0]) + '%'
+    if t == 'prime':
+        return show(a[0]) + "'" * a[1]
     if t == 'between':
         return f'[{show(a[0])}]_{{{show(a[1])}}}^{{{show(unwrap(a[2]))}}}'
     if t == 'lim':
@@ -409,11 +424,12 @@ def letters(e):
     return {a for a in e.args if not NUMBER.fullmatch(a) and a not in FUNCTIONS and a not in ('π', '…', '?', '∞', '△', '∠')}
 
 
-CALC = ('lim', 'int', 'diff', 'dn', 'between')
+CALC = ('lim', 'int', 'diff', 'dn', 'between', 'prime')
 
 
 def has_calc(e):
-    return any(x.tag in CALC or x.tag == 'atom' and (x.args[0].endswith("'") or DIFFERENTIAL.fullmatch(x.args[0])) for x in walk(e))
+    """Is there a derivative, integral or limit in it? A' and B' are points in geometry."""
+    return any(x.tag in CALC or x.tag == 'atom' and (re.fullmatch("[a-zF-H]'+", x.args[0]) or DIFFERENTIAL.fullmatch(x.args[0])) for x in walk(e))
 
 
 def called(e, functions):
@@ -744,6 +760,10 @@ def _factor(fs, j, w):
         v = _chance(fs[j].args[0], fs[j + 1], w)
         if v is not None:
             return v, j + 2
+    if fs[j].tag == 'atom' and fs[j].args[0] in w.functions and fs[j].args[0] in w.values:
+        inside = fs[j + 1] if j + 1 < len(fs) else None             # y stands for a number, unless it is y(0) or y(x)
+        if inside is None or inside.tag != 'group' or letters(inside) - {w.free} or letters(inside) and unwrap(inside).tag != 'atom':
+            return w.values[fs[j].args[0]], j + 1
     minus = fs[j].tag == 'unary' and fs[j].args[0] == '-' and _function(fs[j].args[1], w) is not None
     head = fs[j].args[1] if minus else fs[j]
     fn = _function(head, w)
@@ -816,6 +836,12 @@ def evaluate(e, w):
         if v != int(v) or not 0 <= v <= 170:
             raise MathError('a factorial needs a whole number from 0 to 170')
         return float(math.factorial(int(v)))
+    if t == 'percent':
+        return real(evaluate(a[0], w)) / 100
+    if t == 'prime':
+        if w.free not in w.values:
+            raise Unknown(show(e))
+        return w.slope(a[0], a[1])
     if t == 'lim':
         return numeric.limit(lambda x: real(evaluate(a[3], w.move(a[0], x))), real(evaluate(a[1], w)), a[2])
     if t == 'diff':
@@ -828,7 +854,18 @@ def evaluate(e, w):
             return numeric.integral(inside, real(evaluate(a[1], w)), real(evaluate(a[2], w)))
         if a[0] not in w.base or a[0] not in w.values:
             raise Unknown(f'an integral with no ends, in {a[0]}')
-        return numeric.panel(inside, real(w.base[a[0]]), real(w.values[a[0]]))
+        var = a[0]
+        if var in w.depends and w.free in w.base:                   # ∫ u dv is ∫ u v'(x) dx
+            var = w.free
+
+            def inside(x):
+                there = w.move(w.free, x)
+                return real(evaluate(a[3], there)) * there.slope(Expr('atom', a[0]))
+        lo, hi = real(w.base[var]), real(w.values[var])
+        whole, mid = numeric.panel(inside, lo, hi), (lo + hi) / 2
+        if not close(whole, numeric.panel(inside, lo, mid) + numeric.panel(inside, mid, hi)):
+            raise Unsettled('there is a gap in the graph here')
+        return whole
     if t == 'between':
         names = [n for n in letters(a[0]) if n not in w.values or n == w.free or n in w.depends]
         names = [n for n in names if n not in 'eiC'] if len(names) > 1 else names

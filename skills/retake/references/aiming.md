@@ -9,6 +9,8 @@ Find the first wrong line, then say what was done, not which topic it was.
 | Factoring | Taking out a negative without flipping every sign |
 | Logs | Turning log(a + b) into log a + log b |
 | Trig equations | Stopping at the first angle and missing the second |
+| Chain rule | Taking the derivative of the outside and forgetting to multiply by the derivative of the inside |
+| Standard deviation | Dividing by n for a sample instead of n - 1 |
 | Careless | Dropping the minus when copying the next line |
 
 Sort each one:

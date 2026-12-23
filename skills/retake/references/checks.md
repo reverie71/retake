@@ -1,5 +1,7 @@
 # Checks
 
+For derivatives, integrals, limits, statistics and probability, also read `calculus-and-stats.md`.
+
 Each part has a `check`. The script works the answer out from the problem and compares it with `answer`. It never uses the key to find the answer.
 
 It reports one of these for each part:

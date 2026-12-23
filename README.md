@@ -46,15 +46,17 @@ It catches things like:
 - a sign that got flipped in the middle of the steps
 - an answer that isn't fully factored, or still has a root in the denominator
 - an angle in the wrong quadrant
+- a derivative that forgot the chain rule, or an integral that forgot `+ C`
+- a standard deviation that divided by the wrong number
 - `<` where it should be `≤`
 
-The tests plant 54 mistakes in answer keys, and the script has to catch all of them.
+The tests plant 167 mistakes in answer keys, and the script has to catch all of them.
 
 ## What it can't do
 
 - **It can't check everything.** The end of each key lists what the script checked and what it didn't.
 - **Word problems need your eyes.** The script checks the math, but Claude turns the words into math. The key tells you which setups to read yourself.
-- **It covers** algebra, exponents and radicals, logs, trig, polar, sequences, vectors and complex numbers. No calculus, statistics or proofs yet.
+- **It covers** algebra, exponents and radicals, logs, trig, polar, sequences, vectors, complex numbers, calculus, and basic statistics and probability. No proofs or geometry diagrams, and no t or chi-square tests.
 - **Claude can misread handwriting.** That's why it shows you the list of mistakes first.
 - **Your photos go to Claude,** like anything else you give it. The scripts themselves run on your computer and don't send anything.
 
@@ -69,7 +71,7 @@ python3 skills/retake/scripts/check.py examples/test.json
 python3 skills/retake/scripts/build.py examples/test.json
 ```
 
-The format is in [test-format.md](skills/retake/references/test-format.md), and the kinds of checks are in [checks.md](skills/retake/references/checks.md).
+The format is in [test-format.md](skills/retake/references/test-format.md), and the kinds of checks are in [checks.md](skills/retake/references/checks.md) and [calculus-and-stats.md](skills/retake/references/calculus-and-stats.md).
 
 To run the tests:
 

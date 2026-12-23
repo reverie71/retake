@@ -11,14 +11,15 @@ compatibility: Needs Python 3.9 or newer, and reportlab for the PDFs.
 
 Make two PDFs: a practice test, and its answer key. Every problem is new and aims at something the student got wrong.
 
-Covers algebra, exponents and radicals, logs, trig, polar, sequences, vectors, complex numbers and word problems that turn into those. For calculus, statistics, proofs or another subject, say that the script can't check it, and ask if the student still wants it.
+Covers algebra, exponents and radicals, logs, trig, polar, sequences, vectors, complex numbers, calculus (limits, derivatives, integrals and what they are used for), basic statistics and probability, and word problems that turn into those. For proofs, geometry diagrams or another subject, say that the script can't check it, and ask if the student still wants it.
 
 ## 0. Read these first
 
-Read all three before you do or ask anything else:
+Read these before you do or ask anything else:
 - `references/test-format.md`: the file format, how to write math, and figures
 - `references/checks.md`: how each answer gets checked
 - `references/aiming.md`: how to name a mistake, and how to write a problem that catches it
+- `references/calculus-and-stats.md`: only when the test has calculus, statistics or probability
 
 They are in `${CLAUDE_SKILL_DIR}`.
 

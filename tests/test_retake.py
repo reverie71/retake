@@ -179,11 +179,11 @@ class Docs(unittest.TestCase):
         return re.findall(rf'```{kind}\n(.*?)\n```', (SKILL / 'references' / name).read_text(encoding='utf-8'), re.S)
 
     def test_every_check_example_passes(self):
-        blocks = self.blocks('checks.md')
-        self.assertGreater(len(blocks), 12)
-        for text in blocks:
+        blocks = [(b, 'degrees') for b in self.blocks('checks.md')] + [(b, 'radians') for b in self.blocks('calculus-and-stats.md')]
+        self.assertGreater(len(blocks), 25)
+        for text, angles in blocks:
             with self.subTest(text[:70]):
-                report, p = run(json.loads(text))
+                report, p = run(json.loads(text), angles=angles)
                 self.assertTrue(report.ok, report.text())
 
     def test_full_example_passes(self):
@@ -191,7 +191,7 @@ class Docs(unittest.TestCase):
         self.assertTrue(report.ok, report.text())
 
     def test_every_check_and_form_is_explained(self):
-        text = (SKILL / 'references' / 'checks.md').read_text(encoding='utf-8')
+        text = ''.join((SKILL / 'references' / n).read_text(encoding='utf-8') for n in ('checks.md', 'calculus-and-stats.md'))
         for name in C.CHECKS:
             self.assertIn(f'## {name}\n', text)
         for name in C.FORMS:
