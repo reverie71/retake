@@ -1,7 +1,6 @@
 ---
 name: retake
 description: Makes a math practice test aimed at the mistakes a student actually makes, plus a step-by-step answer key that a script checks. Works from one typed sentence ("I keep messing up negatives when factoring") or from photos or PDFs of graded quizzes. Use when someone wants a practice test, practice quiz, extra problems, or help studying for a math quiz, test or final, or shares graded math work and wants to do better next time.
-argument-hint: "[what you keep getting wrong, or the graded quiz files]"
 allowed-tools: Read(/${CLAUDE_SKILL_DIR}/**) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/check.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" *) Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/check.py *) Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/build.py *) Bash(~/.cache/retake/bin/python "${CLAUDE_SKILL_DIR}/scripts/build.py" *) Bash(~/.cache/retake/bin/python ${CLAUDE_SKILL_DIR}/scripts/build.py *)
 license: MIT
 compatibility: Needs Python 3.9 or newer, and reportlab 4 for the PDFs.
@@ -21,7 +20,7 @@ Read these before you do or ask anything else:
 - `references/aiming.md`: how to name a mistake, and how to write a problem that catches it
 - `references/calculus-and-stats.md`: only when the test has calculus, statistics or probability
 
-They are in `${CLAUDE_SKILL_DIR}`.
+They are in the folder this file is in. The commands below call that folder `SKILL_DIR`: put its full path there.
 
 ## 1. Pick the version
 
@@ -47,13 +46,13 @@ If the work is a test or quiz that has not been handed back yet, or one the stud
    - Do the same with one digit or sign that may be handwriting or a copying slip, when the rest of the work shows they know it.
 4. Keep the problem, the line they wrote and the right answer, for `original`, `wrote` and `right` in the file. The key starts with all three, so the student can correct the old quiz too.
 5. Show a short list: the problem, what went wrong, and how sure you are. Separate slips from things they don't know how to do yet. If a topic came up only once you can't tell, so say that and treat it as something they don't know yet.
-6. Ask once: is this list right, and is there anything on the next test that isn't here? Use the AskUserQuestion tool if you have it. Wait for the answer.
+6. Ask once: is this list right, and is there anything on the next test that isn't here? Wait for the answer.
 
 Never guess at handwriting you can't read, and never list a mistake you didn't see.
 
 ## 3. Write the problems
 
-Make a folder in the current directory, named after the new test, and write `test.json` in it with the Write tool.
+Make a folder in the current directory, named after the new test, and write `test.json` in it.
 
 Rules:
 - Every number is new. Never copy a problem from the graded work, a textbook or an older test.
@@ -89,7 +88,7 @@ The key has to teach, and still be short enough to read. It may be 2 pages longe
 ## 4. Check it
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/check.py" "FOLDER/test.json"
+python3 "SKILL_DIR/scripts/check.py" "FOLDER/test.json"
 ```
 
 - Fix everything marked WRONG, then run it again. It ends with exit code 1 until then, which is normal. Work the problem again first: do not change the check to match the key.
@@ -101,21 +100,23 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/check.py" "FOLDER/test.json"
 
 Go on only when it says `RESULT: everything that was checked is right`.
 
+If you can't run Python here, tell the student before you go on: there will be no PDFs, and no script checked the key. If they still want it, write the test in the chat, and the key in a separate message after they have tried it.
+
 ## 5. Build the PDFs
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" "FOLDER/test.json"
+python3 "SKILL_DIR/scripts/build.py" "FOLDER/test.json"
 ```
 
 If it says reportlab is missing or can't be used, use the first of these that works:
-1. `~/.cache/retake/bin/python "${CLAUDE_SKILL_DIR}/scripts/build.py" "FOLDER/test.json"`. It works if reportlab was installed last time.
+1. `~/.cache/retake/bin/python "SKILL_DIR/scripts/build.py" "FOLDER/test.json"`. It works if reportlab was installed last time.
 2. Ask the student if you may install reportlab. If yes, run `python3 -m venv ~/.cache/retake && ~/.cache/retake/bin/python -m pip install 'reportlab<5'`, then go back to 1.
 
 ## 6. Look at every page
 
 The script says which parts are on which page of the test. If a page is mostly empty, change `room` and build again before you look. If it says the key is too long, shorten the steps and build again: cut words, not the step where the mistake happens.
 
-Open both PDFs with the Read tool and look at each page:
+Open both PDFs and look at each page. If you can't open a PDF, turn its pages into images first, for example with `pdftoppm -r 80 -png`. Check:
 - Is there enough room to work under each part?
 - Do figures show what the problem says, with labels that don't cover anything?
 - Are the name line, the points and the total there?
@@ -129,7 +130,7 @@ Fix `test.json`, then check and build again.
 ## 7. Hand it over
 
 Tell the student, in a few lines:
-- where the two PDFs are
+- where the two PDFs are. In a chat app, give them as files to download
 - which mistakes each problem practices
 - what the script did not check, if anything
 - to do the test without the key, then bring back what they missed

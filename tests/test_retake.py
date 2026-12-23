@@ -471,6 +471,20 @@ class Commands(unittest.TestCase):
         text.wrap(text.natural_width() - 5, 0)
         self.assertEqual([''.join(r for t in line for r, _ in t['runs']) for line, _, _ in text.lines], ['Find the maximum.', '(4 pts)'])
 
+    def test_the_skill_works_in_any_agent(self):
+        """The open format (agentskills.io) allows six fields, and the steps can't need one agent's own tools."""
+        head, body = (SKILL / 'SKILL.md').read_text(encoding='utf-8').split('---\n', 2)[1:]
+        fields = dict(line.split(': ', 1) for line in head.splitlines())
+        self.assertLessEqual(set(fields), {'name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'})
+        self.assertEqual(fields['name'], SKILL.name)
+        self.assertLessEqual(len(fields['description']), 1024)
+        self.assertLessEqual(len(fields['compatibility']), 500)
+        for path in (SKILL / 'references').glob('*.md'):
+            body += path.read_text(encoding='utf-8')
+        self.assertIsNone(re.search(r'claude|AskUserQuestion|\b(Read|Write|Edit|Bash) tool', body, re.I))
+        for name in re.findall(r'`((?:references|scripts)/[\w.-]+)`', body) + re.findall(r'SKILL_DIR/([\w./-]+)', body):
+            self.assertTrue((SKILL / name).exists(), name)
+
     def test_a_function_under_a_fraction_stays_whole(self):
         for text, same in (('f(x)/g(x)', '(f(x))/(g(x))'), ("1/g'(3) + 2", "1/(g'(3)) + 2"), ('5/h(t)', '5/(h(t))'), ('f(2)/g(2x) - 1', '(f(2))/(g(2x)) - 1'),
                            ('1/h(x + 1)', '(1/h)(x + 1)'), ('2/x(3)', '(2/x)(3)')):

@@ -4,30 +4,42 @@ Practice tests aimed at the math you actually get wrong, with an answer key that
 
 ![A missed quiz problem, a new problem like it, and the checked answer key](examples/picture.png)
 
-Retake is a skill for [Claude Code](https://claude.com/claude-code). Tell it what you keep getting wrong, or give it your graded quizzes. It makes two PDFs: a new practice test with points, and a short key. The first page of the key has all the answers, to mark your test with, and what you missed on the quiz. After that, every problem is worked out.
+Tell it what you keep getting wrong, or give it photos or PDFs of your graded quizzes. It makes two PDFs: a new practice test with points, and a short key. The first page of the key has all the answers, to mark your test with, and what you missed on the quiz. After that, every problem is worked out.
 
-## Try it
+Retake is a skill for AI agents. It uses the open [Agent Skills](https://agentskills.io) format, so it should work in any agent that supports skills and can run Python, like Claude, Codex or Cursor. It has been tested in Claude Code and the Claude app.
+
+## Install it
+
+**Most agents:** this asks which agent you use, and needs [Node.js](https://nodejs.org).
+
+```
+npx skills add reverie71/retake
+```
+
+**Claude Code, without Node.js:**
 
 ```
 /plugin marketplace add reverie71/retake
 /plugin install retake@retake
 ```
 
-Then type what goes wrong:
+**The Claude app:** download this project, zip the `skills/retake` folder, and upload the zip as a skill.
 
-```
-/retake:retake I keep messing up negatives when factoring
-```
+**Anything else:** copy the `skills/retake` folder to where your agent keeps its skills.
 
-Or give it your graded work:
+## Try it
 
-```
-/retake:retake quiz3.jpg quiz4.pdf, the final is on Friday
-```
+Say what goes wrong:
+
+> Use Retake. I keep messing up negatives when factoring.
+
+Or attach your graded work:
+
+> Use Retake on these quizzes. The final is on Friday.
 
 It reads your graded work, lists what you missed, asks if the list is right, and then writes new problems for each one.
 
-You need Python 3.9 or newer. The PDFs also need `reportlab`, and Claude will ask before installing it.
+You need Python 3.9 or newer. The PDFs also need `reportlab`, and your agent will ask before installing it.
 
 ## See an example
 
@@ -56,10 +68,10 @@ The tests plant 241 mistakes in answer keys, and the script has to catch all of 
 ## What it can't do
 
 - **It can't check everything.** The end of the key names any answer that no script could check. The short rules and the "Watch out" lines aren't checked either.
-- **Word problems need your eyes.** The script checks the math, but Claude turns the words into math. The end of the key says where to look twice.
+- **Word problems need your eyes.** The script checks the math, but the AI turns the words into math. The end of the key says where to look twice.
 - **It covers** algebra, exponents and radicals, logs, trig, polar, sequences, vectors, complex numbers, calculus, and basic statistics and probability. No proofs or geometry diagrams, and no t or chi-square tests.
-- **Claude can misread handwriting.** That's why it shows you the list of mistakes first.
-- **Your photos go to Claude,** like anything else you give it. The scripts themselves run on your computer and don't send anything.
+- **An AI can misread handwriting.** That's why it shows you the list of mistakes first.
+- **Your photos go to the AI you use,** like anything else you give it. The scripts themselves run on your computer and don't send anything.
 
 It's for studying from work you already got back, not for tests you're still taking.
 
