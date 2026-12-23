@@ -73,7 +73,7 @@ def plain(text):
 
 
 PLACE = re.compile(r'\b(at|when|where|if|from|to|until|till|between|before|after|near|with|for|put(ting)?( in)?)(\s+\w+)?\s*$', re.I)
-SIGN = re.compile(r'\s*[-+·÷/=<>≤≥≠≈±∓⇒→]\s*')                       # "a square root gives a $±$"
+SIGN = re.compile(r'\s*(?:[-+·÷/=<>≤≥≠≈±∓⇒→]|∫(?:_\{[^{}]*\}\^\{[^{}]*\})?)\s*')                       # "a square root gives a $±$"
 
 
 def sentence_math(text):
@@ -189,7 +189,7 @@ def practiced(miss):
     out = named(miss['parts'])
     if miss['contrast']:
         many = miss['contrast'][1:]
-        out += f'. {named(miss["contrast"])} {"are" if many else "is"} there to compare: the answer{"s" if many else ""} there come{"" if many else "s"} out right even with this mistake'
+        out += f'. {named(miss["contrast"])} {"are" if many else "is"} there to compare: this mistake does no harm there. Can you say why?'
     return out
 
 
@@ -411,6 +411,9 @@ class PartCheck(Calculus, Stats):
                 seen = True
                 whole = digits == 0 and M.unwrap(x).tag == 'atom' and M.is_number(M.unwrap(x))      # 158 deliveries, with "round": 0
                 rounded = digits is not None and '.' in show(x) or whole or (k and ops[k - 1] == '≈')
+                if rounded and not whole and M.unwrap(x).tag not in ('atom', 'unary', 'percent', 'deg') and all(close(v, true, w.tolerance) for v in vals):
+                    ok = True                                       # 45(0.25)^{2}(0.75)^{8} is exact, not a rounded number
+                    continue
                 if rounded:
                     good = all(M.gap(v, true) <= M.rounding_room(x, w) for v in vals)
                     if good and digits is not None and not any(y.tag == 'percent' for y in M.walk(x)):
@@ -1577,7 +1580,11 @@ def check_right(miss, report, degrees):
     elif miss.get('right') and not miss.get('check'):
         report.notes.append(f'the right answer to {source} was not checked: add a "check" to the miss, or work it twice')
     elif miss.get('right'):
-        part = {'ask': miss.get('original') or '', 'answer': miss['right'], 'steps': [], 'check': miss['check']}
+        checks = [dict(c) for c in as_list(miss['check'])]
+        if len(checks) == 1 and 'answer' not in checks[0] and checks[0]['type'] in ('value', 'stats', 'probability', 'find', 'derivative', 'integral', 'equal', 'rates'):
+            count = len(as_list(checks[0].get('find'))) or 1        # the answer comes first, and math after it explains it
+            checks[0]['answer'] = list(range(1, min(count, len(spans(miss['right']))) + 1))
+        part = {'ask': miss.get('original') or '', 'answer': miss['right'], 'steps': [], 'check': checks}
         report.wrong += [f'the right answer to {source}: {w}' for w in PartCheck(source, part, {}, degrees).run().wrong]
 
 

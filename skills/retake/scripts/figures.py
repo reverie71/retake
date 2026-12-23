@@ -3,6 +3,7 @@
 A graph is drawn from its equation, the same text the checker reads. See references/test-format.md.
 """
 import math
+import re
 
 from reportlab.lib import colors
 from reportlab.platypus import Flowable, Table, TableStyle
@@ -74,6 +75,15 @@ def branches(curve, degrees, lo, hi, steps, polar):
 
 
 class Drawing(Flowable):
+    def name_point(self, x, y, p):
+        """The label of a point, above and to the right of it, or on the "side" that is asked for."""
+        text = re.sub(r'(?<!\w)-(?=\d)', '−', str(p.get('label', '')))
+        side, wide = p.get('side', 'right'), self.canv.stringWidth(text, 'Sans-Bold', 8.4)
+        if side not in ('right', 'left', 'below', 'above'):
+            raise MathError(f'the "side" of a point is right, left, above or below, not "{side}"')
+        dx, dy = {'right': (4, 3.2), 'left': (-wide - 4, 3.2), 'below': (-wide / 2, -11), 'above': (-wide / 2, 5)}[side]
+        self.words(x + dx, y + dy, text)
+
     def wrap(self, *_):
         return self.width, self.height
 
@@ -147,7 +157,7 @@ class Polar(Drawing):
             x, y = at(r * g / self.unit, math.radians(t) if self.degrees else t)
             c.setFillColor(NAMED[p.get('color', 'blue')])
             c.circle(x, y, 2.4, stroke=0, fill=1)
-            self.words(x + 4, y + 3.5, p.get('label', ''))
+            self.name_point(x, y, p)
         if self.f.get('title'):
             self.words(cx, self.height - 10, self.f['title'], size=9.5, center=True)
         c.restoreState()
@@ -239,7 +249,7 @@ class Plane(Drawing):
             x, y = self.at(*(number(v, w) for v in p['at']))
             c.setFillColor(NAMED[p.get('color', 'blue')])
             c.circle(x, y, 2.3, stroke=0, fill=1)
-            self.words(x + 4, y + 3, p.get('label', ''))
+            self.name_point(x, y, p)
         if f.get('title'):
             self.words(self.width / 2, self.height - 10, f['title'], size=9.5, center=True)
         c.restoreState()

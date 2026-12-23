@@ -39,13 +39,18 @@ Before you write the key, read the answers in a row and look for a pattern. Chan
 - A number hides the step. If the bottom of every integral becomes 0, nobody has to subtract it.
 - Every part has the same shape. For the chain rule, if every inside is $x^{2}$ plus a number, the student only learns to put an $x$ in front. Use an inside like $x^{2} + 3x$ or $5 - 2x$, and a root as well as a power.
 - Two answers next to each other are the same, or a wrong answer in one part is the right answer in the next.
+- A wrong shortcut gives the right answer too. If P(A) · P(B) happens to be P(A ∩ B), a student who multiplies looks right. Try every wrong way you can think of.
 - One part does the first step for the next one. Ask for the last thing only, at least once.
 
 Let the student decide what to do. If the method depends on one word, like "sample", have at least one part that describes the situation without that word: "10 apples picked at random from the harvest. Estimate the standard deviation of the whole harvest."
 
 In a full test, have at least one part that works backward, like finding $P(A ∩ B)$ from $P(A ∪ B)$. 
 
-A "find the mistake" problem prints the mistake, so it can give the other parts away. Keep it away from the parts that practice the same thing. Show two students' work and ask who is right, or don't say that the answer is wrong.
+A "find the mistake" problem prints the mistake, so it can give the other parts away. Keep it away from the parts that practice the same thing. Show two students' work and ask about each one, or don't say that the answer is wrong. Sometimes both are right.
+
+Practice the decision and not the arithmetic. If the mistake is dividing by the wrong number, one or two full standard deviations are enough. After that, describe three situations and ask only what to divide by, and why.
+
+If the graded problem made the student find a number, like 1/4 from "4 choices each", don't hand it over in every new part.
 
 Don't put the topics in the same order as the graded work.
 

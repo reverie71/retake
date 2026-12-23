@@ -281,6 +281,11 @@ class Checker(unittest.TestCase):
         self.assertTrue(run(aimed, misses=[miss])[0].ok)
         self.assertFalse(run(aimed, misses=[dict(miss, right='$x < -4$')])[0].ok)
         self.assertFalse(run(aimed, misses=[{k: v for k, v in miss.items() if k not in ('right', 'check')}])[0].ok)
+        explained = dict(miss, original='You guess on 10 questions with 4 choices each. Find the probability of exactly 2 right.', wrote='$0.0063$',
+                         right='$45(0.25)^{2}(0.75)^{8} ≈ 0.2816$, because there are $C(10, 2) = 45$ orders', check={'type': 'probability', 'n': 10, 'p': 0.25, 'find': 'P(X = 2)', 'round': 4})
+        self.assertTrue(run(aimed, misses=[explained])[0].ok, run(aimed, misses=[explained])[0].text())
+        for wrong in ('$45(0.25)^{2}(0.75)^{8} ≈ 0.2516$', '$(0.25)^{2}(0.75)^{8} ≈ 0.0063$', '$0.2816$, because there are $C(10, 2) = 40$ orders'):
+            self.assertFalse(run(aimed, misses=[dict(explained, right=wrong)])[0].ok, wrong)
         self.assertIn('was not checked', run(aimed, misses=[{k: v for k, v in miss.items() if k != 'check'}])[0].text())
 
     def test_a_table_can_have_words_in_it(self):
@@ -311,10 +316,10 @@ class Checker(unittest.TestCase):
         self.assertNotIn('same answer', two('linear', 'log', 'linear'))
 
     def test_text_that_can_not_be_printed_is_found_before_building(self):
-        for where, text in [('note', 'A root gives $2 +$.'), ('lead', 'Solve for $x + $.')]:
+        for where, text in [('note', 'A root gives $2 +$.'), ('lead', 'Solve for $x + $.'), ('note', 'It is $∫_{0}^{2$ here.')]:
             with self.subTest(where), self.assertRaisesRegex(C.BadTest, f'problem 1: .*{where}'):
                 C.check_test({'title': 'x', 'problems': [{where: text, 'parts': [GOOD['linear']]}]})
-        self.assertTrue(C.check_test({'title': 'x', 'problems': [{'note': 'A square root gives a $±$.', 'parts': [GOOD['linear']]}]}).ok)
+        self.assertTrue(C.check_test({'title': 'x', 'problems': [{'note': 'A square root gives a $±$, and x̄ is a mean. With $∫_{0}^{2}$ there is no C.', 'parts': [GOOD['linear']]}]}).ok)
 
     def test_a_sketch_needs_a_drawing_in_the_key(self):
         p = part('Sketch $y = 2x$.', 'A line', {'type': 'none', 'why': 'asks for a sketch'})
@@ -418,6 +423,17 @@ class Commands(unittest.TestCase):
         said = self.call('build.py', {'title': 'x', 'problems': [{'note': ['Do the same to both sides.', '"Both" means both.'], 'parts': parts}]})[0].stdout
         self.assertIn('Page 2 is mostly empty', said)
         self.assertIn('Problem 1 is on pages 1 and 2', said)
+
+    @unittest.skipUnless(reportlab, 'needs reportlab')
+    def test_long_keys_and_labels_of_points(self):
+        long = copy.deepcopy(GOOD['linear'])
+        long['steps'] = [long['steps'][0] for _ in range(40)] + long['steps']
+        made = self.call('build.py', {'title': 'x', 'problems': [{'parts': [copy.deepcopy(GOOD['log']), long]}]})
+        self.assertEqual((made[0].returncode, len(made[1])), (0, 2), made[0].stdout + made[0].stderr)
+        for side, good in (('left', True), ('below', True), ('west', False)):
+            plane = {'type': 'plane', 'x': [-3, 3], 'y': [-3, 3], 'curves': ['y = 2x'], 'points': [{'at': [1, 2], 'label': '-2', 'side': side}]}
+            done, _ = self.call('build.py', {'title': 'x', 'problems': [{'parts': [dict(copy.deepcopy(GOOD['linear']), figure=plane)]}]})
+            self.assertEqual(done.returncode == 0, good, done.stdout + done.stderr)
 
     @unittest.skipUnless(reportlab, 'needs reportlab')
     def test_no_pdfs_from_a_wrong_key(self):

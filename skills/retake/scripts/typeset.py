@@ -4,6 +4,7 @@ The math is read by mathread.py, so what is drawn is exactly what was checked. I
 """
 import functools
 import re
+import unicodedata
 from pathlib import Path
 
 from PIL import ImageFont
@@ -327,7 +328,7 @@ def build(e, size, small=False):
     if t == 'sum':
         return beside(glyphs('∑', 'Size1', size), .1 * size, build(a[0], size, small))
     if t == 'int':
-        body = build(a[3], size, small)
+        body = build(a[3], size, small) if a[3] else None
         big = size >= 10 and not small
         sign = glyphs('∫', 'Size2' if big else 'Size1', size)
         out, lean = Box(sign.w), (.39 if big else .14) * size       # the top of the sign leans to the right
@@ -339,6 +340,8 @@ def build(e, size, small=False):
             out.w = max(sign.w + lean + .06 * size + high.w, sign.w + low.w) + .08 * size
         else:
             out.w = sign.w + .6 * lean
+        if body is None:
+            return out
         plain = a[3].tag == 'atom' and a[3].args[0] == '1'
         return beside(out, .08 * size, *(() if plain else (body, .16 * size)), glyphs('d' + a[0], 'Body-Italic', size))
     if t == 'between':
@@ -384,6 +387,10 @@ def math_box(text, size):
     s = text.strip()
     if re.fullmatch('[-+·÷=<>≤≥≠≈±∓→]', s):                         # a sign by itself, like the ± in a sentence
         return glyphs(s.replace('-', '−'), 'Body', size)
+    bare = re.fullmatch(r'∫(_\{[^{}]*\}\^\{[^{}]*\})?', s)
+    if bare:                                                        # an integral sign by itself, with or without its ends
+        e = parse(s + ' 1 dx')
+        return build(Expr('int', 'x', *e.args[1:3], None), size)
     if s[:1] in ('=', '≈', '<', '>', '≤', '≥'):                      # a line that goes on from the one above it
         return beside(glyphs(s[0], 'Body', size), .24 * size, build(parse(s[1:]), size))
     return build(parse(s), size)
@@ -416,6 +423,7 @@ def draw_box(c, box, x, y, color):
 
 
 # ---------------------------------------------------------------- text with math in it
+BARRED = re.compile('[A-Za-z][\u0304\u0302]')
 SHRUNK = []                                                         # math that was too wide and had to be made smaller
 
 
@@ -440,6 +448,9 @@ class Text(Flowable):
     def _split(self, text):
         look, out, bold = self.look, [], False
         pieces = re.split(r'(\$[^$]*\$|\*\*)', text)
+        pieces = [p for piece in pieces for p in ([piece] if piece[:1] == '$' else                      # x̄ in a sentence is drawn like x̄ in math
+                  [f'${x}$' if BARRED.fullmatch(x) else x for x in re.split(r'(?<!\w)([A-Za-z][\u0304\u0302])(?!\w)', unicodedata.normalize('NFD', piece)
+                                                                           if re.search('[\u0304\u0302ŷâêîôûāēīōūŶŷŵ]', piece) else piece)])]
         if '$' in ''.join(p for p in pieces if not (len(p) > 1 and p[0] == p[-1] == '$')):
             raise MathError(f'a $ is not closed in: {text}')
         for piece in pieces:

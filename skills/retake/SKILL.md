@@ -59,6 +59,7 @@ Rules:
 - Don't make every part "compute this". In a full test, at least 3 parts mix two topics, work backward from an answer, use a real situation, or ask what went wrong in someone's work.
 - The test shows only the title and the problems, and a `subtitle` for rules like "No calculator". Hints, mistakes and topic names go in the key, and the title doesn't name the mistake. Don't bold the word that decides the method, like "sample".
 - Say how to round, or what form to use, once for the whole test in the `subtitle` when you can. When an answer uses a rounded number from an earlier step, say which number to round and to round nothing else until the end.
+- When there are two good ways to do a problem, say the other one in a step `note`, with its answer.
 - An answer says everything a teacher wants: "maximum 67, at $x = -5$", with units.
 - Put short parts side by side with `columns` 2 or 3. Don't leave one problem alone on the last page.
 - Solve each problem yourself before writing the key. Pick numbers that work out cleanly unless the class uses a calculator.

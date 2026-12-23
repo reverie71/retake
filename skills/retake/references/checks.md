@@ -30,7 +30,7 @@ Finds every solution of an equation and compares. It catches missing, extra and 
 {"ask": "Solve $3^{x} = 20$ to the nearest hundredth.", "answer": "$x ≈ 2.73$", "check": {"type": "solve", "equation": "3^{x} = 20", "round": 2}}
 ```
 ```json
-{"ask": "The curve $y = (x^{2} + k)^{3}$ has slope $96$ at $x = 1$, and $k > 0$. Find $k$.", "answer": "$k = 3$", "check": {"type": "solve", "for": "k", "given": "f(x) = (x^{2} + k)^{3}", "equation": "f'(1) = 96", "interval": [0, 50], "rejected": "-5"}}
+{"ask": "The curve $f(x) = (x^{2} + k)^{3}$ has slope $96$ at $x = 1$, and $k > 0$. Find $k$.", "answer": "$k = 3$", "check": {"type": "solve", "for": "k", "given": "f(x) = (x^{2} + k)^{3}", "equation": "f'(1) = 96", "interval": [0, 50], "rejected": "-5"}}
 ```
 ```json
 {"ask": "Solve $√(x + 5) = -3$.", "answer": "No solution", "check": {"type": "solve", "equation": "√(x + 5) = -3", "no_solution": true, "rejected": "4"}}

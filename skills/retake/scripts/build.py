@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from reportlab.platypus import Flowable, KeepTogether, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Flowable, KeepTogether, PageBreak, SimpleDocTemplate, Spacer, Table, TableStyle
 except ImportError:
     sys.exit('The PDFs need reportlab. Install it with:  python3 -m pip install reportlab  (or run this file with uv)')
 
@@ -136,6 +136,36 @@ def test_story(test, degrees, pages):
     return story
 
 
+PAGE, LOOSE = 680, 230                                              # the height of a page, and how much of it may stay empty to keep a part whole
+
+
+class Block(Flowable):
+    """One part of the key. It stays whole when that leaves less than a third of the page empty. If not, it goes on after a step."""
+
+    def __init__(self, head, rows, tail):
+        Flowable.__init__(self)
+        self.head, self.rows, self.tail = head, rows, tail
+
+    def wrap(self, width, height):
+        self.width = width
+        return width, 0xffffff                                      # never fits by itself, so split decides
+
+    def split(self, width, height):
+        high = lambda items: sum(x.wrap(width, 5000)[1] for x in items)
+        whole, room = self.head + self.rows + self.tail, height - 1
+        if high(whole) <= room:
+            return whole
+        used, fit = high(self.head), 0
+        for row in self.rows:
+            used += row.wrap(width, 5000)[1]
+            fit += used <= room
+        fit = min(fit, len(self.rows) - 2)                          # at least two steps on each side of the break
+        if high(whole) <= PAGE and height < LOOSE or fit < 2 and height < PAGE:
+            return [PageBreak(), self]
+        fit = max(1, fit)
+        return self.head + self.rows[:fit] + [PageBreak(), Block([], self.rows[fit:], self.tail)]
+
+
 # ---------------------------------------------------------------- the key: the reason sits right under each line of work
 def work(step):
     out = []
@@ -149,8 +179,8 @@ def work(step):
     return out
 
 
-def key_part(name, part, degrees, above=0):
-    """One part. A long one may run onto the next page, but only between steps. above: the height of the heading that goes with it."""
+def key_part(name, part, degrees, above):
+    """One part. above: the heading of the problem, which stays with its first part."""
     ask = [T(part['ask'], 'body')]
     if part.get('figure'):
         ask += [Spacer(1, 4), figures.make(part['figure'], degrees, WIDTH - INDENT)]
@@ -158,7 +188,6 @@ def key_part(name, part, degrees, above=0):
     rows, n = [], 0
     for st in part['steps']:
         if st.get('heading'):
-            n = 0
             rows.append(beside('', T(st['heading'], 'heading'), gap=3))
         if st.get('work'):
             n += 1
@@ -171,10 +200,7 @@ def key_part(name, part, degrees, above=0):
     tail = [Spacer(1, 1), beside('', T('Answer:  ' + part['answer'], 'answer'))]
     if part.get('watch'):
         tail += [Spacer(1, 2), beside('', T('**Watch out:** ' + part['watch'], 'watch'))]
-    tall = sum(x.wrap(WIDTH, 5000)[1] for x in head + rows + tail)
-    if above + tall < 300 or len(rows) < 4:                                 # a third of a page: a bigger block would leave too much of a page empty
-        return [KeepTogether(head + rows + tail), Spacer(1, 13)]
-    return [KeepTogether(head + rows[:2])] + rows[2:-2] + [KeepTogether(rows[-2:] + tail), Spacer(1, 13)]
+    return Block(above + head, rows, tail + [Spacer(1, 13)])
 
 
 def quick_answers(test):
@@ -200,7 +226,7 @@ def quick_answers(test):
 
 
 def key_story(test, degrees, report):
-    story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)] + about_misses(report)
+    story = [T(test['title'] + ': Answer Key', 'title'), Spacer(1, 8)] + about_misses(report) + quick_answers(test) + [Spacer(1, 16)]
     for n, p in enumerate(test['problems'], 1):
         head = [Heading(n, p.get('title') or f'Problem {n}'), Spacer(1, 6)]
         for text, look in [(p.get('lead'), 'body')] + [(t, 'rule') for t in C.as_list(p.get('note'))]:
@@ -210,13 +236,9 @@ def key_story(test, degrees, report):
         if p.get('figure'):
             head += [figures.make(p['figure'], degrees), Spacer(1, 8)]
         for k, part in enumerate(p['parts']):
-            above = sum(x.wrap(WIDTH, 5000)[1] for x in head) if k == 0 else 50
-            blocks = key_part(C.label(n, k, len(p['parts'])), part, degrees, above)
-            if k == 0:                                              # the heading stays with the first part
-                blocks = [KeepTogether(head + blocks[0]._content)] + blocks[1:]
-            story += blocks
+            story.append(key_part(C.label(n, k, len(p['parts'])), part, degrees, [] if k else head))
         story.append(Spacer(1, 6))
-    return story + quick_answers(test) + [Spacer(1, 10)] + [T(line, 'foot') for line in not_checked(report)]
+    return story + [T(line, 'foot') for line in not_checked(report)]
 
 
 def about_misses(report):
@@ -231,7 +253,8 @@ def about_misses(report):
             out.append(T(f'You wrote: {m["wrote"]}', 'foot'))
         if m['right']:
             out.append(T(f'**Right answer:** {m["right"]}', 'foot'))
-        out.append(T(f'Practiced in {C.practiced(m)}.', 'foot'))
+        where = C.practiced(m)
+        out.append(T(f'Practiced in {where}' + '.' * (where[-1:] != '?'), 'foot'))
         blocks.append(out + [Spacer(1, 9)])
     if not blocks:
         return []
@@ -248,7 +271,7 @@ def not_checked(report):
         out.append(f'No script could check {C.named(none)}. If your answer is different there, ask someone who knows.')
     if setup:
         where = 'a word problem' if len(setup) > 5 else C.named(setup).replace(' and ', ' or ')
-        out.append(f'If your answer is different in {where}, compare how you set the problem up. A script checked the math there, but not the setup.')
+        out.append(f'If your answer is different in {where}, first compare how you turned the words into math. No script can check that step.')
     return [' '.join(out)] if out else []
 
 
